@@ -217,3 +217,219 @@ export function goodsGeometry(zone: ZoneId | 'reserve', variant: number): THREE.
   }
   return bakeAO(merge(parts, true), 0.8);
 }
+
+// ---------- Marchandises détaillées (étals proches de Koffi) ----------
+
+/** Couleur légèrement variée : deux tomates ne sont jamais tout à fait pareilles. */
+function vary(r: { next(): number }, color: THREE.ColorRepresentation, amount = 0.08): THREE.Color {
+  const c = new THREE.Color(color);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h + (r.next() - 0.5) * amount * 0.4, Math.min(1, hsl.s * (1 + (r.next() - 0.5) * amount)), Math.min(1, hsl.l * (1 + (r.next() - 0.5) * amount * 2)));
+}
+
+/** Pyramide de fruits ronds (tomates, oranges, oignons) : rangées serrées qui se resserrent en montant. */
+function fruitPile(r: { next(): number }, cx: number, cy: number, cz: number, rad: number, rows: number, color: string, parts: THREE.BufferGeometry[]): void {
+  for (let lv = 0; lv < rows; lv++) {
+    const n = rows - lv;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const f = new THREE.IcosahedronGeometry(rad * (0.9 + r.next() * 0.2), 0);
+        f.scale(1, 0.85, 1);
+        f.translate(cx + (i - (n - 1) / 2) * rad * 1.9, cy + rad * 0.85 + lv * rad * 1.45, cz + (j - (n - 1) / 2) * rad * 1.9);
+        parts.push(paint(f, vary(r, color)));
+      }
+  }
+}
+
+/** Bassine émaillée (ouverte) avec son contenu en dôme. */
+function basin(r: { next(): number }, x: number, y: number, z: number, rad: number, rim: string, content: string | null, parts: THREE.BufferGeometry[]): void {
+  const b = new THREE.CylinderGeometry(rad, rad * 0.72, rad * 0.55, 12, 1, true);
+  b.translate(x, y + rad * 0.275, z);
+  parts.push(paint(b, vary(r, rim, 0.05)));
+  const bottom = new THREE.CircleGeometry(rad * 0.72, 12).rotateX(-Math.PI / 2).translate(x, y + 0.01, z);
+  parts.push(paint(bottom, rim));
+  if (content) {
+    const d = new THREE.SphereGeometry(rad * 0.96, 12, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+    d.scale(1, 0.4, 1).translate(x, y + rad * 0.5, z);
+    parts.push(paint(d, vary(r, content, 0.05)));
+  }
+}
+
+/** Sac de jute ouvert, bord roulé, contenu visible (riz, maïs, haricots, gari). */
+function sack(r: { next(): number }, x: number, z: number, content: string, parts: THREE.BufferGeometry[]): void {
+  const h = 0.45 + r.next() * 0.12;
+  const s = new THREE.CylinderGeometry(0.24, 0.27, h, 9, 2, true);
+  const p = s.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + (r.next() - 0.5) * 0.08));
+  s.translate(x, h / 2, z);
+  parts.push(paint(s, vary(r, '#b08a5a')));
+  const roll = new THREE.TorusGeometry(0.245, 0.035, 4, 12).rotateX(Math.PI / 2).translate(x, h, z);
+  parts.push(paint(roll, '#9a7448'));
+  const d = new THREE.SphereGeometry(0.23, 10, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+  d.scale(1, 0.45, 1).translate(x, h - 0.03, z);
+  parts.push(paint(d, vary(r, content, 0.05)));
+}
+
+/** Étals vus de près : deux à trois fois plus de marchandises, couleurs variées, sacs et bassines au sol. */
+export function richGoodsGeometry(zone: ZoneId | 'reserve', variant: number): THREE.BufferGeometry {
+  const r = mulberry32(variant * 977 + zone.length * 13);
+  const parts: THREE.BufferGeometry[] = [];
+  const T = 0.89;
+  const vivid = ['#f08c00', '#7048e8', '#e03131', '#2f9e44', '#fcc419', '#1c7ed6', '#d6336c', '#0ca678', '#5f3dc4', '#e8590c'];
+  switch (zone) {
+    case 'vivres': {
+      // Tomates, oignons, piments, oranges en pyramides sur des plateaux.
+      const piles = variant % 2 ? ['#d9302c', '#c86a3a', '#f08c00', '#d9302c'] : ['#e03131', '#f59f00', '#c92a2a', '#a0522d'];
+      piles.forEach((col, i) => {
+        const x = -0.66 + i * 0.44;
+        parts.push(paint(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 10).translate(x, T + 0.01, 0.55), '#c9a36b'));
+        fruitPile(r, x, T + 0.02, 0.55, 0.07, i % 2 ? 2 : 3, col, parts);
+      });
+      // Arrière de la table : bassines de gari et de haricots.
+      basin(r, -0.45, T, 0.05, 0.22, '#e9ecef', '#efe3c2', parts);
+      basin(r, 0.1, T, 0.05, 0.22, '#1c7ed6', '#7a3e1d', parts);
+      basin(r, 0.6, T, 0.05, 0.2, '#e03131', '#f4d35e', parts);
+      // Ignames au sol devant, en tas.
+      for (let k = 0; k < 6; k++) {
+        const y = new THREE.CapsuleGeometry(0.06 + r.next() * 0.02, 0.32, 1, 5);
+        y.rotateZ(Math.PI / 2 + (r.next() - 0.5) * 0.5).rotateY((r.next() - 0.5) * 0.6);
+        y.translate(0.35 + (k % 3) * 0.17, 0.07 + Math.floor(k / 3) * 0.1, 1.02 + (r.next() - 0.5) * 0.06);
+        parts.push(paint(y, vary(r, '#7b5233')));
+      }
+      // Régime de plantains.
+      for (let k = 0; k < 6; k++) {
+        const p = new THREE.CapsuleGeometry(0.035, 0.24, 1, 4);
+        p.rotateZ(1.1 + k * 0.08).translate(-0.62 + k * 0.05, T + 0.08 + (k % 2) * 0.04, 0.82);
+        parts.push(paint(p, vary(r, k % 3 ? '#7cb342' : '#c0ca33')));
+      }
+      sack(r, -0.55, 1.08, '#f1ead8', parts);
+      sack(r, -0.05, 1.12, '#f4d35e', parts);
+      break;
+    }
+    case 'epices': {
+      // Six bols coniques de poudres en deux rangées.
+      const cols = ['#e03131', '#e8b84a', '#c2410c', '#6b8e23', '#8b4513', '#f2c94c'];
+      cols.forEach((c, i) => {
+        const x = -0.6 + (i % 3) * 0.6;
+        const z = i < 3 ? 0.6 : 0.18;
+        const b = new THREE.CylinderGeometry(0.22, 0.17, 0.12, 10, 1, true);
+        b.translate(x, T + 0.06, z);
+        parts.push(paint(b, r.next() < 0.5 ? '#d9480f' : '#868e96'));
+        const cone = new THREE.ConeGeometry(0.21, 0.16 + r.next() * 0.06, 10, 1, true);
+        cone.translate(x, T + 0.2, z);
+        parts.push(paint(cone, vary(r, c, 0.05)));
+      });
+      // Piments séchés en tas.
+      for (let k = 0; k < 10; k++) {
+        const p = new THREE.CapsuleGeometry(0.018, 0.07, 1, 4);
+        p.rotateZ(r.next() * 3).rotateY(r.next() * 3).translate(0.62 + (r.next() - 0.5) * 0.2, T + 0.03 + r.next() * 0.04, 0.85);
+        parts.push(paint(p, vary(r, '#b3261e')));
+      }
+      // Sachets suspendus à la poutre avant (bouillon, piment moulu, poivre).
+      for (let k = 0; k < 9; k++) {
+        const s = box(0.09, 0.14, 0.02, -0.8 + k * 0.2, 2.05 - (k % 2) * 0.06, 0.94);
+        parts.push(paint(s, r.pick(['#e03131', '#fcc419', '#2f9e44', '#f08c00', '#ffffff'])));
+      }
+      sack(r, -0.45, 1.1, '#c2410c', parts);
+      sack(r, 0.1, 1.12, '#e8b84a', parts);
+      sack(r, 0.62, 1.08, '#5c3d2e', parts);
+      break;
+    }
+    case 'pagnes': {
+      // Piles de pagnes pliés, deux tons par pli (motif suggéré).
+      for (let c = 0; c < 4; c++)
+        for (let k = 0; k < 5 + r.int(0, 3); k++) {
+          const col = r.pick(vivid);
+          const y = T + 0.03 + k * 0.06;
+          const x = -0.66 + c * 0.44 + (r.next() - 0.5) * 0.03;
+          parts.push(paint(box(0.4, 0.05, 0.32, x, y, 0.45, (r.next() - 0.5) * 0.04), col));
+          parts.push(paint(box(0.4, 0.012, 0.06, x, y + 0.03, 0.45 + (r.next() - 0.5) * 0.15), r.pick(vivid)));
+        }
+      // Rouleaux de tissu debout au fond.
+      for (let k = 0; k < 5; k++) {
+        const rl = new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8);
+        rl.rotateZ((r.next() - 0.5) * 0.25).translate(-0.7 + k * 0.35, T + 0.45, -0.05);
+        parts.push(paint(rl, r.pick(vivid)));
+      }
+      // Pagnes suspendus au fond et à la poutre avant, en plis.
+      for (let k = 0; k < 4; k++) {
+        const p = new THREE.PlaneGeometry(0.42, 1.25, 4, 1);
+        const pp = p.getAttribute('position');
+        for (let i = 0; i < pp.count; i++) pp.setZ(i, Math.sin(pp.getX(i) * 22) * 0.025);
+        p.translate(-0.66 + k * 0.44, 1.75, -0.86);
+        parts.push(paint(p, r.pick(vivid)));
+      }
+      for (let k = 0; k < 3; k++) {
+        const p = new THREE.PlaneGeometry(0.4, 0.8, 4, 1);
+        const pp = p.getAttribute('position');
+        for (let i = 0; i < pp.count; i++) pp.setZ(i, Math.sin(pp.getX(i) * 20) * 0.02);
+        p.translate(-0.5 + k * 0.5, 1.86, 0.94);
+        parts.push(paint(p, r.pick(vivid)));
+      }
+      break;
+    }
+    case 'quincaillerie': {
+      // Piles de bassines émaillées au sol devant l'étal.
+      const enamel = ['#1c7ed6', '#e03131', '#2f9e44', '#f8f9fa', '#fab005'];
+      for (let s = 0; s < 3; s++) {
+        const col = r.pick(enamel);
+        for (let k = 0; k < 4; k++) basin(r, -0.62 + s * 0.62, k * 0.07, 1.08, 0.27 - k * 0.005, col, null, parts);
+      }
+      // Marmites en alu empilées, seaux, bouilloires sur la table.
+      for (let k = 0; k < 4; k++) {
+        const p = new THREE.CylinderGeometry(0.17 - k * 0.025, 0.15 - k * 0.025, 0.14, 12);
+        p.translate(-0.55, T + 0.07 + k * 0.14, 0.45);
+        parts.push(paint(p, k % 2 ? '#adb5bd' : '#ced4da'));
+      }
+      for (let k = 0; k < 3; k++) {
+        const b = new THREE.CylinderGeometry(0.13, 0.1, 0.26, 10);
+        b.translate(-0.1 + k * 0.28, T + 0.13, 0.62);
+        parts.push(paint(b, r.pick(['#343a40', '#f59f00', '#1c7ed6', '#e03131'])));
+      }
+      for (let k = 0; k < 2; k++) {
+        const kt = new THREE.SphereGeometry(0.11, 10, 6);
+        kt.scale(1, 0.85, 1).translate(0.15 + k * 0.4, T + 0.1, 0.2);
+        parts.push(paint(kt, '#dee2e6'));
+        parts.push(paint(new THREE.CylinderGeometry(0.015, 0.025, 0.14, 5).rotateZ(-0.9).translate(0.27 + k * 0.4, T + 0.15, 0.2), '#dee2e6'));
+      }
+      // Casseroles, louches et passoires suspendues à la poutre avant.
+      for (let k = 0; k < 6; k++) {
+        const p = new THREE.CylinderGeometry(0.11, 0.1, 0.08, 10);
+        p.rotateX(Math.PI / 2).translate(-0.75 + k * 0.3, 1.95 - (k % 2) * 0.12, 0.94);
+        parts.push(paint(p, k % 3 ? '#dee2e6' : '#f08c00'));
+      }
+      break;
+    }
+    case 'friperie': {
+      // Portant plein de chemises et robes.
+      parts.push(paint(box(1.85, 0.03, 0.03, 0, 2.05, 0.92), '#495057'));
+      for (let k = 0; k < 8; k++) {
+        const col = r.pick(vivid.concat(['#f8f9fa', '#212529', '#4c6ef5']));
+        const w = 0.22 + r.next() * 0.06;
+        const h = 0.45 + r.next() * 0.25;
+        parts.push(paint(box(w, h, 0.03, -0.8 + k * 0.23, 2.02 - h / 2, 0.92 + (k % 2) * 0.03), col));
+        parts.push(paint(box(w + 0.12, 0.12, 0.03, -0.8 + k * 0.23, 1.96, 0.92 + (k % 2) * 0.03), col));
+      }
+      // Tas de vêtements froissés sur la table.
+      for (let k = 0; k < 14; k++) {
+        const b = box(0.3 + r.next() * 0.15, 0.05, 0.22 + r.next() * 0.1, -0.6 + r.next() * 1.2, T + 0.03 + r.next() * 0.12, 0.2 + r.next() * 0.55);
+        parts.push(paint(b, r.pick(vivid.concat(['#f8f9fa', '#343a40', '#74c0fc']))));
+      }
+      // Chaussures alignées au sol, par paires.
+      for (let k = 0; k < 6; k++) {
+        const c = r.pick(['#212529', '#f8f9fa', '#4c6ef5', '#e03131', '#8b5e34']);
+        for (const dx of [0, 0.11]) {
+          parts.push(paint(box(0.09, 0.07, 0.24, -0.75 + k * 0.28 + dx, 0.035, 1.1), c));
+          parts.push(paint(box(0.09, 0.02, 0.25, -0.75 + k * 0.28 + dx, 0.008, 1.1), '#f1f3f5'));
+        }
+      }
+      break;
+    }
+    case 'reserve':
+      for (let k = 0; k < 3; k++) parts.push(paint(box(0.5, 0.4, 0.5, -0.55 + k * 0.55, T + 0.2, 0.3), r.pick(['#8a6a4a', '#a07850', '#6f5238'])));
+      parts.push(paint(box(0.6, 0.35, 0.4, 0, T + 0.58, 0.3), '#e9dcc0'));
+      break;
+  }
+  return bakeAO(merge(parts, true), 0.6);
+}

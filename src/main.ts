@@ -696,7 +696,7 @@ async function boot(): Promise<void> {
         tpc.camera.position.y += (Math.random() - 0.5) * shake * 0.5;
       }
       view!.update(frameDt, tpc.camera.position, pos);
-      people!.update(dt, pos);
+      people!.update(dt, pos, tpc.camera.position);
       hazards!.update(dt, pos, lights.night);
       decor!.update(frameDt, lights.night, game.t >= 120);
       city!.update(frameDt, pos, lights.night);

@@ -6,7 +6,7 @@ import type { QualitySettings } from '../../core/quality';
 import { ZONES, type ZoneId } from '../catalog';
 import { CELL, Cell, DIRS, GRID, MARKET, MHALF, MO, cellCenter, idx, toCell } from '../grid';
 import type { Market } from '../generator';
-import { clutterGeometries, goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
+import { clutterGeometries, goodsGeometry, richGoodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
 import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, rustify, SIGN_TEXTS } from '../pagne-textures';
 
 export interface MarketTextures {
@@ -164,17 +164,54 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   steel.castShadow = shadows;
   group.add(steel);
 
-  // Marchandises par zone (une instance par étal).
+  // Marchandises par zone : version détaillée (2 variantes) près de Koffi, version simple au-delà.
+  // Les listes d'instances sont refaites quand Koffi change de case.
   const goodsMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const kinds: (ZoneId | 'reserve')[] = [...ZONES.map((z) => z.id), 'reserve'];
+  const goodsLod: { list: number[]; far: THREE.InstancedMesh; near: THREE.InstancedMesh[] }[] = [];
   for (const kind of kinds) {
-    const list = stalls.map((s, k) => [s, k] as const).filter(([s]) => (kind === 'reserve' ? s.face < 0 : s.face >= 0 && s.zone === kind));
+    const list = stalls.map((s, k) => [s, k] as const).filter(([s]) => (kind === 'reserve' ? s.face < 0 : s.face >= 0 && s.zone === kind)).map(([, k]) => k);
     if (!list.length) continue;
-    const goods = new THREE.InstancedMesh(own(goodsGeometry(kind, 1)), goodsMat, list.length);
-    list.forEach(([, k], j) => goods.setMatrixAt(j, stallM(k)));
-    goods.castShadow = shadows;
-    group.add(goods);
+    const far = new THREE.InstancedMesh(own(goodsGeometry(kind, 1)), goodsMat, list.length);
+    list.forEach((k, j) => far.setMatrixAt(j, stallM(k)));
+    far.castShadow = shadows;
+    group.add(far);
+    const near = kind === 'reserve' ? [] : [0, 1].map((v) => {
+      const im = new THREE.InstancedMesh(own(richGoodsGeometry(kind, v)), goodsMat, list.length);
+      im.count = 0;
+      im.castShadow = shadows;
+      im.frustumCulled = false;
+      group.add(im);
+      return im;
+    });
+    goodsLod.push({ list, far, near });
   }
+  const NEAR_GOODS = q.rich ? 16 : 10;
+  let goodsCell = -1;
+  const updateGoods = (x: number, z: number): void => {
+    const c = Math.floor(x / CELL) + Math.floor(z / CELL) * 1000;
+    if (c === goodsCell) return;
+    goodsCell = c;
+    for (const g of goodsLod) {
+      if (!g.near.length) continue;
+      let nf = 0;
+      const nn = [0, 0];
+      for (const k of g.list) {
+        const s = stalls[k];
+        const d = Math.hypot(cellCenter(s.x) - x, cellCenter(s.y) - z);
+        if (d < NEAR_GOODS) {
+          const v = k % 2;
+          g.near[v].setMatrixAt(nn[v]++, stallM(k));
+        } else g.far.setMatrixAt(nf++, stallM(k));
+      }
+      g.far.count = nf;
+      g.far.instanceMatrix.needsUpdate = true;
+      g.near.forEach((im, v) => {
+        im.count = nn[v];
+        im.instanceMatrix.needsUpdate = true;
+      });
+    }
+  };
 
   // ---------- Parasols ----------
   const parasolPiece = kit.get('parasol-a') ?? kit.get('parasol-b');
@@ -392,6 +429,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   // ---------- Effacement des bâches entre caméra et Koffi ----------
   const fadeAttr = overheadGeo.getAttribute('aFade') as THREE.InstancedBufferAttribute;
   const update = (dt: number, cam: THREE.Vector3, target: THREE.Vector3): void => {
+    updateGoods(target.x, target.z);
     fadeTarget.fill(1);
     const steps = 16;
     for (let i = 0; i <= steps; i++) {

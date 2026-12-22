@@ -235,9 +235,39 @@ export function bakePose(base: CharacterBase, clip: THREE.AnimationClip | undefi
 /** Matériau de foule instanciée : couleurs de peau et de pagne par instance. */
 export function crowdMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  // Horloge partagée : les figées « vivent » (buste qui se tourne, bras qui tend la marchandise).
+  const uTime = { value: 0 };
+  mat.userData.uTime = uTime;
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = uTime;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec3 aRest;\nattribute vec3 iSkin;\nattribute vec3 iTop;\nattribute vec3 iBottom;\nvarying float vKind;\nvarying vec3 vRest;')
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec3 aRest;\nattribute vec3 iSkin;\nattribute vec3 iTop;\nattribute vec3 iBottom;\nattribute vec3 iAnim;\nuniform float uTime;\nvarying float vKind;\nvarying vec3 vRest;')
+      // iAnim = (phase, amplitude du bras droit, amplitude du buste). Sélection des parties par la pose de repos
+      // (bras en T : |x| > 0,2 m à hauteur d'épaule), pivot de l'épaule droite dans la pose figée.
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        float anPh = iAnim.x;
+        float anCyc = fract(uTime / 7.0 + anPh);
+        float anGive = smoothstep(0.0, 0.08, anCyc) * (1.0 - smoothstep(0.24, 0.34, anCyc));
+        float anArm = -(anGive * 1.2 + 0.1 * (1.0 - anGive) * (0.5 + 0.5 * sin(uTime * 2.1 + anPh * 40.0))) * iAnim.y;
+        anArm *= smoothstep(0.18, 0.4, -aRest.x) * step(-0.1, aRest.y) * step(aRest.y, 0.45);
+        float anTw = iAnim.z * (0.4 * sin(uTime * 0.43 + anPh * 6.2832) + 0.15 * sin(uTime * 1.3 + anPh * 17.0));
+        anTw *= smoothstep(-0.25, 0.1, aRest.y);
+        float anCa = cos(anArm);
+        float anSa = sin(anArm);
+        mat3 anRx = mat3(1.0, 0.0, 0.0, 0.0, anCa, anSa, 0.0, -anSa, anCa);
+        float anCt = cos(anTw);
+        float anSt = sin(anTw);
+        mat3 anRy = mat3(anCt, 0.0, -anSt, 0.0, 1.0, 0.0, anSt, 0.0, anCt);
+        objectNormal = anRy * (anRx * objectNormal);`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 anPiv = vec3(-0.17, 1.1, 0.0);
+        transformed = anRy * (anRx * (transformed - anPiv) + anPiv);`,
+      )
       .replace(
         '#include <color_vertex>',
         `#include <color_vertex>
