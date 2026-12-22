@@ -26,9 +26,14 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 - ambientCG CorrugatedSteel009 (tôle), Plaster003 (crépi).
 
 ## Provisoires à remplacer
-- Textures WebP au lieu de KTX2 (installer KTX-Software).
-- Étals, marchandises, poteaux électriques faits en code (pas de pièce équivalente dans les packs).
-- Sol en terre battue peint en Canvas (pas de texture CC0 de terre dans assets-src).
+- Textures WebP au lieu de KTX2 (installer KTX-Software, `toktx`).
+- Étals, marchandises, cartons/bassines/sacs, poteaux, voitures, vélo, moto, policier (képi), faits en code.
+- Textures Canvas : terre battue, bois usé, bâches, rouille, crépi abîmé, asphalte, pavés (pas de textures CC0 équivalentes dans assets-src).
+- Motifs de pagne dessinés dans le shader (pas de vraies textures de tissu).
+- Audio procédural (Web Audio) : musique, ambiance et effets à remplacer par de vrais sons libres.
+- Pas de LOD de maillage (seulement culling par distance des immeubles, foule lointaine figée).
+- Budgets (draw calls, triangles) non mesurés à l'œil sur téléphone : lire le panneau debug (F).
+- Pas de mise en ligne publique (à faire par l'utilisateur).
 
 ## Journal d'avancement
 - 2026-12-22 : projet initialisé (Vite, TS strict, Three.js, Vitest, ESLint, Prettier), chaîne d'assets opérationnelle (2,44 Mo).
@@ -41,3 +46,10 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
   - Points fragiles : noms d'os nettoyés par Three.js (« Foot.L » → « FootL »), utiliser findBone.
 - Étape 3 (2026-12-22) : FAIT, validée par l'utilisateur. Logique pure dans `game/obstacles.ts` (agrège zem, porteuse, flaque, vendeuse, foule dense ; renvoie speed/grip/frozen/down). Zems : remontent l'artère entière sur une des 3 voies, alerte 1,5 s (flèches rouges clignotantes), 12 m/s, chute 2 s + article perdu + combo à x1. Porteuses : 0,9 m/s aller-retour, arrêt 0,8 s (en véhicule : bassine tombée, combo perdu). Flaques : vitesse ×0,5, adhérence ×0,25. Vendeuses insistantes (8 max, cercle 3 m) : ×0,6 jusqu'à « Non merci ! », offre 40 % du temps à 300 F. Foule dense : 3 zones à 20h, 4 à 21h, ×0,75.
   - Choix : zem et conducteur fabriqués en code (chemise jaune des zémidjans) ; bordures rouge/blanc peintes au sol le long des artères ; foule dense placée en anneau (centre praticable).
+- Étape 4 (2026-12-22) : FAIT, validée. Nuit 18h→22h (ciel, lune, étoiles, brouillard), ampoules et guirlandes, sapins, enseignes de zone, audio procédural (highlife, ambiance, cris de vendeurs fr-FR).
+- Extension ville (2026-12-22) : FAIT, validée (« ça marche, continue »). Monde 96×96 cases, marché 56×56 au centre ; boulevard, avenue, rues ; immeubles Kenney à fenêtres éclairées la nuit (patch shader), petits bâtiments en crépi, lampadaires. Voitures (berlines, minibus) sur la voie de droite, freinent devant Koffi, obéissent aux policiers (podium, IK des bras). Alerte zems (pastilles en bord d'écran + mini-carte). Livraison à la porte de la cliente (adresse), commandes au téléphone (Accepter/Refuser, 10 s, +30 %). Argent de poche (15 000 F) : Koffi paie les articles, la cliente rembourse + pourboire. Dialogues (T, 1-4) : marchandage, friandises et accessoires pour Koffi, policier qui montre le chemin, passants.
+  - Choix : livraisons plus longues → robot de test ≥ 4 livraisons sans perte d'étoile ; marge « occupé » 85 % plafonnée à 40 s.
+- Étape 5 (2026-12-22) : FAIT. Boutique 6 achats (pourboires cumulés), vélo/moto (IK jambes et bras, ruelles fermées), écran titre avec choix du véhicule, réglages, guide 4 cartes, menu pause.
+- Étape 6 (2026-12-22) : en cours. PWA (vite-plugin-pwa, icône générée par build-assets), mode léger proposé sous 40 FPS.
+- Visuel (2026-12-22, demande « réalisme stylisé, fluide ») : AO précalculée (sommets des étals + ombres de contact au sol), ombres calées sur les texels, textures Canvas enrichies (bois usé, bâche délavée/déchirée, tôle rouillée, sol avec traces, crépi abîmé), variation par étal (UV, taille, inclinaison), bâches affaissées, parasols, accessoires instanciés, pagnes à motifs en shader, ciel (soleil bas, brume, nuages), poussière, post-traitement (bloom demi-résolution, étalonnage, vignette) en haute qualité, qualité auto bas/moyen/haut qui baisse en direct sous 32 FPS.
+  - Non vérifié à l'œil par Claude (extension Chrome non connectée).
