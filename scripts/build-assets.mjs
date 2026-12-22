@@ -147,6 +147,23 @@ for (const [id, prefix] of Object.entries(MATS)) {
   }
 }
 
+// ---------- Icône de l'appli (PWA) : dessinée ici en SVG, sans asset externe ----------
+// Fond indigo de nuit, cercle orange de Koffi, sac de livraison et éclair de vitesse.
+const ICON_SVG = (pad) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="${pad ? 0 : 110}" fill="#2b2f6b"/>
+  <circle cx="256" cy="256" r="${pad ? 150 : 190}" fill="#ff6a00"/>
+  <g transform="translate(256 262) scale(${pad ? 0.78 : 1}) translate(-256 -262)">
+    <path d="M176 210h160l-14 150H190z" fill="#ffd43b" stroke="#2b2140" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M210 210v-24a46 46 0 0 1 92 0v24" fill="none" stroke="#2b2140" stroke-width="14"/>
+    <path d="M268 236l-44 66h34l-12 52 48-70h-34z" fill="#fff" stroke="#2b2140" stroke-width="8" stroke-linejoin="round"/>
+  </g>
+</svg>`;
+fs.mkdirSync('public/icons', { recursive: true });
+for (const size of [192, 512]) await sharp(Buffer.from(ICON_SVG(false))).resize(size, size).png().toFile(`public/icons/icon-${size}.png`);
+await sharp(Buffer.from(ICON_SVG(true))).resize(512, 512).png().toFile('public/icons/maskable-512.png');
+await sharp(Buffer.from(ICON_SVG(false))).resize(180, 180).png().toFile('public/icons/apple-touch-icon.png');
+fs.writeFileSync('public/icons/favicon.svg', ICON_SVG(false));
+
 // ---------- Bilan ----------
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

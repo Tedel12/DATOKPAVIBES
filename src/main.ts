@@ -37,7 +37,7 @@ import { kenneyPieces } from './world/kit';
 import { buildMarket, type MarketView } from './world/build/market';
 import { buildExits, type ExitsView } from './world/build/exits';
 import { ThirdPersonCamera } from './render/camera';
-import { createRenderer, makeEnvironment } from './render/renderer';
+import { applyQuality, createRenderer, makeEnvironment } from './render/renderer';
 import { Lights } from './render/lights';
 import { Sky } from './render/sky';
 import { Markers, makeItemAtlas } from './render/markers';
@@ -404,6 +404,34 @@ async function boot(): Promise<void> {
     }
   });
 
+  /** Sous 40 images/s pendant 5 s : on propose le mode léger (appliqué tout de suite, en partie). */
+  const offerLight = (): void => {
+    paused = true;
+    showScreen(
+      ui,
+      `<h1>Ça rame un peu…</h1><p>Le mode léger réduit les ombres et la définition pour un jeu plus fluide.</p>
+       <div class="row"><button class="btn light">Mode léger</button><button class="btn alt keep">Continuer</button></div>`,
+      {
+        '.light': () => {
+          save.settings.quality = 'low';
+          writeSave(save);
+          const low = settingsFor('low');
+          applyQuality(renderer, low);
+          lights.sun.castShadow = false;
+          scene.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.needsUpdate = true;
+          });
+          resize();
+          hud.toast('Mode léger activé', 'small');
+          paused = false;
+        },
+        '.keep': () => (paused = false),
+      },
+    );
+  };
+
   const persist = (): void => {
     writeSave(save);
     audio.setSound(save.settings.sound);
@@ -651,7 +679,7 @@ async function boot(): Promise<void> {
         ex,
         movers,
       );
-      fps.tick(frameDt);
+      if (fps.tick(frameDt) && live && q.level === 'high') offerLight();
       debug.update(frameDt, renderer.info, {
         fps: fps.fps,
         poids: `${(loadedBytes() / 1024 / 1024).toFixed(2)} Mo`,
