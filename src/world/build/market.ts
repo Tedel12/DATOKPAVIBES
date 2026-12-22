@@ -80,7 +80,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   const stalls = m.stalls;
   const frame = new THREE.InstancedMesh(
     own(stallFrameGeometry()),
-    own(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.9 })),
+    own(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.9, vertexColors: true })),
     stalls.length,
   );
   const roofGeo = own(stallRoofGeometry());
@@ -98,7 +98,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   frame.receiveShadow = shadows;
   group.add(frame);
 
-  const tarps = new THREE.InstancedMesh(roofGeo, own(new THREE.MeshStandardMaterial({ map: tarpTex, roughness: 0.85, side: THREE.DoubleSide })), tarpIdx.length);
+  const tarps = new THREE.InstancedMesh(roofGeo, own(new THREE.MeshStandardMaterial({ map: tarpTex, roughness: 0.85, side: THREE.DoubleSide, vertexColors: true })), tarpIdx.length);
   tarpIdx.forEach((k, j) => {
     const s = stalls[k];
     tarps.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
@@ -110,7 +110,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   group.add(tarps);
 
   const steelMat = own(
-    new THREE.MeshStandardMaterial({ map: tex.steel, normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ map: tex.steel, normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide, vertexColors: true }),
   );
   const steel = new THREE.InstancedMesh(roofGeo, steelMat, steelIdx.length);
   steelIdx.forEach((k, j) => {

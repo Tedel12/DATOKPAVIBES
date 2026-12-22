@@ -30,6 +30,7 @@ const KEYS: Key[] = [
   { at: 1, top: '#04061a', horizon: '#141230', sun: '#7f96e6', sunI: 0.28, hemiSky: '#2c3670', hemiGround: '#140f1c', hemiI: 0.4, fog: '#100f26', near: 12, far: 54, exposure: 1.25, elev: 0.6 },
 ];
 
+const Y_UP = new THREE.Vector3(0, 1, 0);
 const ca = new THREE.Color();
 const cb = new THREE.Color();
 const mix = (a: string, b: string, t: number): THREE.Color => ca.set(a).lerp(cb.set(b), t);
@@ -97,8 +98,19 @@ export class Lights {
 
   /** L'ombre suit Koffi ; la lumière chaude (ou la lampe) le suit aussi. */
   follow(p: THREE.Vector3, heading: number): void {
-    this.sun.target.position.copy(p);
-    this.sun.position.copy(p).addScaledVector(this.sunDir, 40);
+    // Cadre d'ombre calé sur les texels de la shadow map, dans le repère du soleil :
+    // l'ombre ne « nage » plus quand Koffi bouge.
+    const c = this.sun.shadow.camera;
+    const texel = (c.right - c.left) / this.sun.shadow.mapSize.x;
+    const fwd = this.sunDir.clone().negate();
+    const right = new THREE.Vector3().crossVectors(fwd, Y_UP).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd);
+    const u = Math.round(p.dot(right) / texel) * texel;
+    const v = Math.round(p.dot(up) / texel) * texel;
+    const w = p.dot(fwd);
+    const snapped = right.multiplyScalar(u).add(up.multiplyScalar(v)).add(fwd.multiplyScalar(w));
+    this.sun.target.position.copy(snapped);
+    this.sun.position.copy(snapped).addScaledVector(this.sunDir, 40);
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
     if (this.headlamp) {

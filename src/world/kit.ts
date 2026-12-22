@@ -52,6 +52,33 @@ function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE
   return g;
 }
 
+/**
+ * Occlusion ambiante précalculée dans les couleurs de sommets (pièces d'étal, repère local) :
+ * plus sombre près du sol, sous la table, sur les faces tournées vers le bas et au fond de l'étal.
+ */
+export function bakeAO(g: THREE.BufferGeometry, strength = 1): THREE.BufferGeometry {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  let col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (!col) {
+    col = new THREE.BufferAttribute(new Float32Array(pos.count * 3).fill(1), 3);
+    g.setAttribute('color', col);
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const h = Math.min(1, Math.max(0, y / 1.3));
+    let ao = 0.55 + 0.45 * Math.pow(h, 0.6);
+    if (y < 0.84 && Math.abs(x) < 0.92 && z > -0.2 && z < 0.9) ao *= 0.72;
+    if (nor && nor.getY(i) < -0.5) ao *= 0.68;
+    if (z < -0.75) ao *= 0.88;
+    ao = 1 - (1 - ao) * strength;
+    col.setXYZ(i, col.getX(i) * ao, col.getY(i) * ao, col.getZ(i) * ao);
+  }
+  return g;
+}
+
 /** Fusionne en ne gardant que position/normal/uv(/color) pour des attributs homogènes. */
 function merge(parts: THREE.BufferGeometry[], withColor = false): THREE.BufferGeometry {
   const clean = parts.map((p) => {
@@ -76,7 +103,7 @@ export function stallFrameGeometry(): THREE.BufferGeometry {
   parts.push(box(1.95, 0.08, 0.08, 0, 2.6, -0.92));
   // Planche arrière basse.
   parts.push(box(1.8, 0.5, 0.04, 0, 0.6, -0.9));
-  return merge(parts);
+  return bakeAO(merge(parts));
 }
 
 /** Toit en pente (bâche ou tôle), avec bavolet à l'avant. */
@@ -84,7 +111,7 @@ export function stallRoofGeometry(): THREE.BufferGeometry {
   const slope = Math.atan2(0.35, 2.1);
   const top = box(2.2, 0.03, 2.25, 0, 2.47, 0, slope);
   const valance = box(2.2, 0.22, 0.02, 0, 2.2, 1.12);
-  return merge([top, valance]);
+  return bakeAO(merge([top, valance]), 0.6);
 }
 
 /** Marchandises posées sur l'étal, par zone (couleurs dans les sommets). */
@@ -163,5 +190,5 @@ export function goodsGeometry(zone: ZoneId | 'reserve', variant: number): THREE.
       parts.push(paint(box(0.6, 0.35, 0.4, 0, T + 0.58, 0.3), '#e9dcc0'));
       break;
   }
-  return merge(parts, true);
+  return bakeAO(merge(parts, true), 0.8);
 }

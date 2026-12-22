@@ -95,6 +95,20 @@ export function makeGroundTexture(m: Market, size: number): THREE.CanvasTexture 
       }
     }
   }
+  // Ombres de contact (occlusion ambiante peinte) : sous les étals et au pied des murs.
+  for (let y = 0; y < MARKET; y++)
+    for (let x = 0; x < MARKET; x++) {
+      const cell = m.cells[idx(MO + x, MO + y)];
+      if (cell !== Cell.Stall && cell !== Cell.Wall) continue;
+      const cx = (x + 0.5) * px;
+      const cy = (y + 0.5) * px;
+      const r = px * (cell === Cell.Stall ? 0.95 : 1.1);
+      const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+      g.addColorStop(0, 'rgba(25,14,8,0.5)');
+      g.addColorStop(1, 'rgba(25,14,8,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
   grain(ctx, 26, rng);
   const t = toTexture(c, false);
   t.anisotropy = 8;
