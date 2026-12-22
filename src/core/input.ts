@@ -12,7 +12,7 @@ export interface InputState {
   noThanks: boolean;
 }
 
-type KeyAction = 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks' | 'accept' | 'refuse' | 'talk' | 'choice1' | 'choice2' | 'choice3' | 'choice4';
+type KeyAction = 'moto' | 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks' | 'accept' | 'refuse' | 'talk' | 'choice1' | 'choice2' | 'choice3' | 'choice4';
 
 export class Input {
   readonly state: InputState = { move: { x: 0, y: 0 }, camDelta: 0, sinceCam: 99, sprint: false, noThanks: false };
@@ -36,7 +36,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks', KeyY: 'accept', KeyN: 'refuse', KeyT: 'talk', Digit1: 'choice1', Digit2: 'choice2', Digit3: 'choice3', Digit4: 'choice4', Numpad1: 'choice1', Numpad2: 'choice2', Numpad3: 'choice3', Numpad4: 'choice4' };
+      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks', KeyY: 'accept', KeyN: 'refuse', KeyT: 'talk', KeyM: 'moto', Digit1: 'choice1', Digit2: 'choice2', Digit3: 'choice3', Digit4: 'choice4', Numpad1: 'choice1', Numpad2: 'choice2', Numpad3: 'choice3', Numpad4: 'choice4' };
       const a = map[e.code];
       if (a) {
         e.preventDefault();

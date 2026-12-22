@@ -65,6 +65,8 @@ function botGame(seed: number): Game {
     g.update(dt, x, z);
     // Le robot accepte toutes les commandes du téléphone.
     if (g.offer) g.acceptOffer();
+    // Devant la cliente, il remet la commande.
+    if (g.atDoor) g.handOver();
   }
   return g;
 }

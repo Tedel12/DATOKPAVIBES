@@ -62,7 +62,18 @@ export type GameEvents = {
   tourDone: { delivered: number; failed: number };
   /** Koffi sort du marché sans tous les articles. */
   notReady: string[];
+  /** Koffi remet le sac à la cliente (animation, chrono figé). */
+  handStart: Order;
+  /** Moto louée pour la tournée (true) ou rendue (false). */
+  ride: boolean;
 };
+
+/** Durée de la remise de la commande à la cliente (s). */
+export const HAND_TIME = 1.6;
+/** Location d'une moto pour la tournée (F). */
+export const MOTO_PRICE = 500;
+/** Vitesse en moto par rapport à la marche. */
+export const MOTO_SPEED = 1.8;
 
 export interface GameResult {
   delivered: number;
@@ -81,6 +92,12 @@ export class Game {
   cash = START_CASH;
   /** Offre téléphonique en attente et son temps restant. */
   offer: Order | null = null;
+  /** Koffi est devant la porte de la cliente en cours : il peut remettre la commande. */
+  atDoor = false;
+  /** Temps restant de la remise en cours (0 si aucune). */
+  handing = 0;
+  /** Moto louée pour la tournée. */
+  riding = false;
   offerLeft = 0;
   combo = 1;
   bestCombo = 1;
@@ -232,12 +249,21 @@ export class Game {
   private updateDeliver(dt: number, px: number, pz: number): void {
     const o = this.orders[0];
     if (!o) return this.endTour();
+    // Remise en cours : le chrono est figé, la cliente prend le sac et paie.
+    if (this.handing > 0) {
+      this.handing -= dt;
+      if (this.handing <= 0) {
+        this.handing = 0;
+        this.deliver(o);
+        this.nextLeg(px, pz);
+      }
+      return;
+    }
     o.left -= dt;
     const d = doorPoint(this.market, o.door);
-    if (Math.hypot(px - d.x, pz - d.z) <= DELIVER_RADIUS) {
-      this.deliver(o);
-      this.nextLeg(px, pz);
-    } else if (o.left <= 0) {
+    this.atDoor = Math.hypot(px - d.x, pz - d.z) <= DELIVER_RADIUS;
+    if (this.atDoor) return;
+    if (o.left <= 0) {
       this.failOrder(o);
       if (!this.over) this.nextLeg(px, pz);
     }
@@ -278,6 +304,11 @@ export class Game {
   }
 
   private endTour(): void {
+    this.atDoor = false;
+    if (this.riding) {
+      this.riding = false;
+      this.events.emit('ride', false);
+    }
     this.phase = 'collect';
     this.wasReady = false;
     this.spawnIn = 1.5;
@@ -309,6 +340,24 @@ export class Game {
     if (!this.orderNeeding(item)) return `${ITEM_BY_ID[item].name} n’est pas sur ta liste`;
     if (this.cash < price) return `Pas assez d’argent (${price.toLocaleString('fr-FR')} F)`;
     return null;
+  }
+
+  /** Devant la cliente : Koffi lui remet le sac (bouton « Remettre »). */
+  handOver(): boolean {
+    if (this.phase !== 'deliver' || !this.atDoor || this.handing > 0 || !this.orders[0]) return false;
+    this.handing = HAND_TIME;
+    this.atDoor = false;
+    this.events.emit('handStart', this.orders[0]);
+    return true;
+  }
+
+  /** Livraison lointaine : Koffi loue une moto jusqu'à la fin de la tournée. */
+  rentMoto(): boolean {
+    if (this.phase !== 'deliver' || this.riding || this.cash < MOTO_PRICE) return false;
+    this.cash -= MOTO_PRICE;
+    this.riding = true;
+    this.events.emit('ride', true);
+    return true;
   }
 
   /** Achat après marchandage : l'article va dans le sac au prix convenu. */

@@ -309,3 +309,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .order.waiting { opacity: .6; }
 @media (max-width: 620px) { .objective { top: 150px; font-size: 13px; } }
 .shop-item .miss { color: #e03131; font-weight: 800; }
+
+/* Livraison : remettre le sac (vert, pulse), louer une moto (jaune zémidjan). */
+.btn-round.give { background: #2f9e44; width: 112px; height: 84px; border-radius: 28px; display: none; font-size: 13px; gap: 0; animation: givePulse 0.9s ease-in-out infinite; }
+.btn-round.moto { background: #f2c200; color: #2b2140; width: 104px; border-radius: 26px; display: none; font-size: 11px; gap: 0; }
+.btn-round.give span, .btn-round.moto span { display: block; line-height: 1.1; }
+@keyframes givePulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(47,158,68,.6); } 50% { transform: scale(1.07); box-shadow: 0 0 0 14px rgba(47,158,68,0); } }
+
+/* Crédits */
+.link { background: none; border: 0; color: var(--indigo); font: 800 14px var(--font); text-decoration: underline; cursor: pointer; margin-top: 10px; }
+.panel.credits { max-height: 86vh; overflow: auto; text-align: left; }
+.panel.credits ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.panel.credits li { display: grid; gap: 2px; font-size: 13px; }
+.panel.credits li span { color: #555; }
+.panel.credits li a { color: var(--indigo); font-size: 12px; word-break: break-all; }
+.panel.credits pre { white-space: pre-wrap; font-size: 11px; background: #f4f1ea; padding: 8px; border-radius: 10px; }

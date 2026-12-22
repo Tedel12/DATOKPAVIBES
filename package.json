@@ -10,7 +10,9 @@
     "test": "vitest run",
     "assets": "node scripts/build-assets.mjs",
     "lint": "eslint src tests",
-    "format": "prettier --write src tests scripts"
+    "format": "prettier --write src tests scripts",
+    "assets:rocketbox": "node scripts/rocketbox.mjs",
+    "assets:props": "node scripts/props.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

@@ -2,6 +2,7 @@
 import type { SaveData, Vehicle } from '../core/save';
 import { buy, SHOP, vehicles } from '../game/shop';
 import type { GameResult } from '../game/state';
+import { showCredits } from './credits';
 import { iconSvg } from './icons';
 
 export function showScreen(parent: HTMLElement, html: string, buttons: Record<string, () => void>): HTMLDivElement {
@@ -71,7 +72,8 @@ export function showTitle(parent: HTMLElement, save: SaveData, a: MenuActions): 
         <button class="btn play">${iconSvg('play', 20)} Jouer</button>
         <button class="btn alt shop">${iconSvg('shop', 20)} Boutique</button>
         <button class="btn alt settings">${iconSvg('gear', 20)}</button>
-      </div>`;
+      </div>
+      <button class="link credits-btn">Crédits</button>`;
     s.querySelectorAll<HTMLButtonElement>('.veh').forEach((b) =>
       b.addEventListener('click', () => {
         save.vehicle = b.dataset.v as Vehicle;
@@ -85,6 +87,7 @@ export function showTitle(parent: HTMLElement, save: SaveData, a: MenuActions): 
     });
     s.querySelector('.shop')!.addEventListener('click', () => showShop(parent, save, a.changed, render));
     s.querySelector('.settings')!.addEventListener('click', () => showSettings(parent, save, a.changed));
+    s.querySelector('.credits-btn')!.addEventListener('click', () => showCredits(parent));
   };
   render();
 }

@@ -58,6 +58,7 @@ export class Minimap {
     targets: { x: number; z: number }[],
     exit: { x: number; z: number } | null,
     movers: { x: number; z: number; kind: 'zem' | 'car' }[] = [],
+    route: { x: number; z: number }[] = [],
   ): void {
     const css = this.canvas.clientWidth;
     const dpr = Math.min(devicePixelRatio, 2);
@@ -95,6 +96,24 @@ export class Minimap {
       ctx.strokeStyle = stroke;
       ctx.stroke();
     };
+    // Itinéraire : trait épais vert bordé de blanc, de Koffi à la destination.
+    if (route.length > 1) {
+      ctx.lineJoin = ctx.lineCap = 'round';
+      for (const [w, col] of [
+        [7, '#ffffff'],
+        [4, '#2f9e44'],
+      ] as const) {
+        ctx.beginPath();
+        route.forEach((p, i) => {
+          const [mx, my] = toMap(p.x, p.z);
+          if (i) ctx.lineTo(mx, my);
+          else ctx.moveTo(mx, my);
+        });
+        ctx.lineWidth = (w * (S / 132)) / scale;
+        ctx.strokeStyle = col;
+        ctx.stroke();
+      }
+    }
     for (const t of targets) dot(t.x, t.z, 4 * (S / 132), '#ffffff');
     // Voitures en gris, zems en rouge qui pulse : on les voit venir.
     const pulse = 0.75 + Math.sin(performance.now() / 90) * 0.25;
@@ -102,8 +121,37 @@ export class Minimap {
       if (v.kind === 'car') dot(v.x, v.z, 3 * (S / 132), '#dee2e6', '#495057');
       else dot(v.x, v.z, 5 * pulse * (S / 132), '#fa5252', '#ffffff');
     }
-    if (exit) dot(exit.x, exit.z, 6 * (S / 132), '#ff6a00', '#ffffff');
+    const exitDist = exit ? Math.hypot(exit.x - px, exit.z - pz) : 0;
+    const R = 40 - 4;
+    if (exit && exitDist <= R) dot(exit.x, exit.z, 6 * (S / 132), '#ff6a00', '#ffffff');
     ctx.restore();
+    // Destination hors de la carte : flèche orange épinglée au bord, avec la distance.
+    if (exit && exitDist > R) {
+      const ang = Math.atan2(exit.z - pz, exit.x - px);
+      // Même rotation que la carte : on passe par la transformation de la carte.
+      const wx = Math.cos(ang);
+      const wz = Math.sin(ang);
+      const c = Math.cos(theta);
+      const sn = Math.sin(theta);
+      const sx = wx * c - wz * sn;
+      const sy = wx * sn + wz * c;
+      const rr = S / 2 - 12 * (S / 132);
+      ctx.save();
+      ctx.translate(S / 2 + sx * rr, S / 2 + sy * rr);
+      ctx.rotate(Math.atan2(sy, sx));
+      const a = 9 * (S / 132);
+      ctx.beginPath();
+      ctx.moveTo(a, 0);
+      ctx.lineTo(-a * 0.7, a * 0.8);
+      ctx.lineTo(-a * 0.7, -a * 0.8);
+      ctx.closePath();
+      ctx.fillStyle = '#ff6a00';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.restore();
+    }
     // Koffi : flèche au centre, tournée selon son orientation relative à la caméra.
     ctx.save();
     ctx.translate(S / 2, S / 2);
