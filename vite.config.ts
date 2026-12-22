@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // GitHub Pages sert le jeu sous /DATOKPAVIBES/ : chemin fixé par l'action de déploiement.
+  base: process.env.BASE_PATH ?? '/',
   server: { host: false },
   build: { target: 'es2020', chunkSizeWarningLimit: 900 },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 20000 },
