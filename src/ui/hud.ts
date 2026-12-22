@@ -1,0 +1,85 @@
+// HUD en HTML : capsule (pourboires, heure, étoiles), boutons, messages.
+import { iconSvg } from './icons';
+
+export class Hud {
+  readonly root: HTMLDivElement;
+  private money: HTMLSpanElement;
+  private clock: HTMLSpanElement;
+  private stars: HTMLDivElement;
+  private combo: HTMLDivElement;
+  readonly sprintBtn: HTMLButtonElement;
+  readonly noThanksBtn: HTMLButtonElement;
+  readonly menuBtn: HTMLButtonElement;
+  private sprintCool: HTMLDivElement;
+  private shown = { money: -1, clock: '', stars: -1, combo: -1 };
+
+  constructor(parent: HTMLElement) {
+    this.root = document.createElement('div');
+    this.root.className = 'hud';
+    this.root.innerHTML = `
+      <div class="capsule">
+        <span class="seg">${iconSvg('coin', 22)}<span class="money">0 F</span></span>
+        <span class="seg">${iconSvg('clock', 20)}<span class="clock">18:00</span></span>
+        <span class="stars"></span>
+      </div>
+      <div class="combo"></div>
+      <div class="btns">
+        <button class="btn-round small menu" aria-label="Menu">${iconSvg('menu', 26)}</button>
+        <button class="btn-round nothanks" aria-label="Non merci">${iconSvg('hand', 24)}<span>Non merci !</span></button>
+        <button class="btn-round sprint" aria-label="Sprint"><div class="cool"></div>${iconSvg('bolt', 30)}</button>
+      </div>`;
+    parent.appendChild(this.root);
+    const q = <T extends Element>(s: string): T => this.root.querySelector(s) as T;
+    this.money = q('.money');
+    this.clock = q('.clock');
+    this.stars = q('.stars');
+    this.combo = q('.combo');
+    this.sprintBtn = q('.sprint');
+    this.noThanksBtn = q('.nothanks');
+    this.menuBtn = q('.menu');
+    this.sprintCool = q('.sprint .cool');
+  }
+
+  update(money: number, clock: string, rush: boolean, stars: number, combo: number, sprintCooldown: number): void {
+    if (money !== this.shown.money) {
+      if (this.shown.money >= 0 && money > this.shown.money) {
+        this.money.classList.add('bump');
+        setTimeout(() => this.money.classList.remove('bump'), 180);
+      }
+      this.shown.money = money;
+      this.money.textContent = `${money.toLocaleString('fr-FR')} F`;
+    }
+    if (clock !== this.shown.clock) {
+      this.shown.clock = clock;
+      this.clock.textContent = clock;
+      this.clock.classList.toggle('rush', rush);
+    }
+    if (stars !== this.shown.stars) {
+      this.shown.stars = stars;
+      this.stars.innerHTML = [0, 1, 2].map((i) => iconSvg(i < stars ? 'star' : 'star-empty', 22)).join('');
+    }
+    if (combo !== this.shown.combo) {
+      this.shown.combo = combo;
+      const colors = ['#fff', '#fff', '#ffd43b', '#ffa94d', '#ff6b6b', '#e599f7'];
+      this.combo.textContent = combo > 1 ? `Combo x${combo}` : '';
+      this.combo.style.color = colors[combo];
+      this.combo.style.transform = `scale(${1 + combo * 0.12})`;
+      this.combo.style.transformOrigin = 'left center';
+    }
+    this.sprintCool.style.transform = `scaleY(${sprintCooldown})`;
+  }
+
+  toast(text: string, kind: '' | 'small' | 'bad' = '', delay = 0): void {
+    setTimeout(() => {
+      const t = document.createElement('div');
+      t.className = `toast ${kind}`;
+      t.textContent = text;
+      this.root.appendChild(t);
+      setTimeout(() => t.remove(), 1350);
+    }, delay);
+  }
+
+  showNoThanks(on: boolean): void {
+    this.noThanksBtn.style.display = on ? 'grid' : 'none';
+  }
+}
