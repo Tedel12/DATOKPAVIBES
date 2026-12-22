@@ -258,8 +258,11 @@ export async function buildDecor(m: Market): Promise<DecorView> {
       const uv = g.getAttribute('uv');
       for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (zi + 1) / 5 + uv.getY(k) / 5);
       // Le panneau se lit en marchant dans l'allée : sa normale suit l'allée.
-      g.rotateY(s.along === 'x' ? Math.PI / 2 : 0).translate(x, 3.4, z);
-      panels.push(g);
+      // Deux faces dos à dos : le texte se lit à l'endroit des deux côtés.
+      const back = g.clone();
+      g.translate(0, 0, 0.01).rotateY(s.along === 'x' ? Math.PI / 2 : 0).translate(x, 3.4, z);
+      back.translate(0, 0, 0.01).rotateY((s.along === 'x' ? Math.PI / 2 : 0) + Math.PI).translate(x, 3.4, z);
+      panels.push(g, back);
       const half = 1.4;
       const ax = s.along === 'x' ? 0 : half;
       const az = s.along === 'x' ? half : 0;
@@ -268,7 +271,7 @@ export async function buildDecor(m: Market): Promise<DecorView> {
   }
   if (panels.length) {
     const pGeo = mergeGeometries(panels)!;
-    const pMat = new THREE.MeshBasicMaterial({ map: atlas, side: THREE.DoubleSide });
+    const pMat = new THREE.MeshBasicMaterial({ map: atlas });
     group.add(new THREE.Mesh(pGeo, pMat));
     const rGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ropes, 3));
     const rMat = new THREE.LineBasicMaterial({ color: '#2b2140' });

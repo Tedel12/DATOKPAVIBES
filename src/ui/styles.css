@@ -52,7 +52,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .panel .stats b { text-align: right; }
 .panel .record { color: #e8590c; font-weight: 900; font-size: 18px; margin-bottom: 10px; animation: pulse .5s infinite alternate; }
 .panel .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.btn { font: 900 18px var(--font); border: 0; border-radius: 16px; padding: 13px 26px; min-height: 48px; background: var(--orange); color: #fff; box-shadow: 0 4px 0 #c24e00; cursor: pointer; }
+.btn { font: 900 18px var(--font); border: 0; border-radius: 16px; padding: 13px 26px; min-height: 48px; background: var(--orange); color: #fff; box-shadow: 0 4px 0 #c24e00; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 0 0 auto; }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #c24e00; }
 .btn.alt { background: var(--indigo); box-shadow: 0 4px 0 #171a45; }
 .btn:disabled { opacity: .45; }
@@ -236,8 +236,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
   left: 50%;
   bottom: 18px;
   width: min(440px, calc(100vw - 230px));
-  transform: translate(-50%, 140%);
-  transition: transform 0.22s ease;
+  transform: translate(-50%, calc(100% + 40px)); visibility: hidden;
+  transition: transform 0.22s ease, visibility 0.22s;
   background: #fff;
   border-radius: 20px;
   padding: 12px 14px;
@@ -247,7 +247,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
   pointer-events: auto;
   z-index: 8;
 }
-.dialog.on { transform: translate(-50%, 0); }
+.dialog.on { transform: translate(-50%, 0); visibility: visible; }
 .dialog .dl-head { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 .dialog .dl-x { margin-left: auto; border: 0; background: #e03131; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; cursor: pointer; }
 .dialog .dl-text { font-weight: 700; font-size: 14px; margin: 6px 0 8px; }
