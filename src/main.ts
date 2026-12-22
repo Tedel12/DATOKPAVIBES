@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
   const looks: Look[] = Array.from({ length: 16 }, () => randomLook(lookRng));
   const kit = kenneyPieces(kitGltf);
   const bank = new AnimationBank(koffiGltf);
-  const koffi = createKoffi(prepareBase(koffiGltf), bank);
+  const koffi = createKoffi(prepareBase(koffiGltf, false), bank);
   koffi.setCosmetics(save.owned);
   scene.add(koffi.object);
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);

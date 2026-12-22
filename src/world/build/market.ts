@@ -7,7 +7,7 @@ import { ZONES, type ZoneId } from '../catalog';
 import { CELL, Cell, DIRS, GRID, MARKET, MHALF, MO, cellCenter, idx, toCell } from '../grid';
 import type { Market } from '../generator';
 import { goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
-import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, SIGN_TEXTS } from '../pagne-textures';
+import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, rustify, SIGN_TEXTS } from '../pagne-textures';
 
 export interface MarketTextures {
   steel: THREE.Texture;
@@ -55,6 +55,27 @@ function fadeMaterial(params: THREE.MeshStandardMaterialParameters): THREE.MeshS
   return mat;
 }
 
+/**
+ * Variation par étal : chaque instance décale ses UV (bois, bâche, tôle) pour que
+ * deux étals voisins n'aient pas la même usure. Géométrie clonée (attribut par instance).
+ */
+function jitterUv(mesh: THREE.InstancedMesh, rng: { next(): number }): void {
+  mesh.geometry = mesh.geometry.clone();
+  const n = mesh.count;
+  const arr = new Float32Array(n * 2);
+  for (let i = 0; i < arr.length; i++) arr[i] = rng.next();
+  mesh.geometry.setAttribute('iUv', new THREE.InstancedBufferAttribute(arr, 2));
+  const mat = mesh.material as THREE.MeshStandardMaterial;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 iUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv += iUv;\n#endif');
+  };
+  mat.customProgramCacheKey = () => 'jitterUv';
+}
+
 export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings): MarketView {
   const rng = mulberry32(m.seed ^ 0xbeef);
   const group = new THREE.Group();
@@ -94,6 +115,8 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     frame.setColorAt(k, new THREE.Color().setHSL(0.08, 0.2, 0.75 + rng.next() * 0.25));
     (s.face >= 0 && rng.chance(0.78) ? tarpIdx : steelIdx).push(k);
   });
+  jitterUv(frame, rng);
+  own(frame.geometry);
   frame.castShadow = shadows;
   frame.receiveShadow = shadows;
   group.add(frame);
@@ -106,11 +129,13 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     const c = rng.chance(0.75) ? zc : new THREE.Color(rng.pick(TARP_COLORS));
     tarps.setColorAt(j, c.offsetHSL(0, 0, (rng.next() - 0.5) * 0.08));
   });
+  jitterUv(tarps, rng);
+  own(tarps.geometry);
   tarps.castShadow = shadows;
   group.add(tarps);
 
   const steelMat = own(
-    new THREE.MeshStandardMaterial({ map: tex.steel, normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide, vertexColors: true }),
+    new THREE.MeshStandardMaterial({ map: own(rustify(tex.steel, q.level === 'high' ? 1024 : 512)), normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.72, metalness: 0.3, side: THREE.DoubleSide, vertexColors: true }),
   );
   const steel = new THREE.InstancedMesh(roofGeo, steelMat, steelIdx.length);
   steelIdx.forEach((k, j) => {
@@ -118,6 +143,8 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     steel.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
     steel.setColorAt(j, new THREE.Color().setHSL(0.07, 0.35, 0.55 + rng.next() * 0.3));
   });
+  jitterUv(steel, rng);
+  own(steel.geometry);
   steel.castShadow = shadows;
   group.add(steel);
 

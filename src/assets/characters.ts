@@ -51,7 +51,8 @@ export interface CharacterBase {
   scene: THREE.Object3D;
 }
 
-export function prepareBase(gltf: GLTF): CharacterBase {
+/** pagne : motifs de pagne sur les vêtements (faux pour Koffi, t-shirt orange uni). */
+export function prepareBase(gltf: GLTF, pagne = true): CharacterBase {
   const scene = gltf.scene;
   const skinned: THREE.SkinnedMesh[] = [];
   scene.traverse((o) => {
@@ -88,8 +89,11 @@ export function prepareBase(gltf: GLTF): CharacterBase {
   let merged = mergeGeometries(parts)!;
   merged = mergeVertices(merged, 1e-4);
   merged.computeVertexNormals();
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox!;
+  const toMeters = CHARACTER_HEIGHT / Math.max(1e-6, bb.max.y - bb.min.y);
   const first = skinned[0];
-  const mesh = new THREE.SkinnedMesh(merged, skinnedMaterial());
+  const mesh = new THREE.SkinnedMesh(merged, skinnedMaterial(pagne, toMeters));
   mesh.name = 'Body';
   mesh.bind(first.skeleton, first.bindMatrix);
   first.parent!.add(mesh);
@@ -97,17 +101,45 @@ export function prepareBase(gltf: GLTF): CharacterBase {
   return { scene };
 }
 
-/** Matériau des personnages : peau légèrement satinée, tissus mats. */
-function skinnedMaterial(): THREE.MeshStandardMaterial {
+/**
+ * Motifs de pagne dessinés dans le shader (aucune texture) : ronds, losanges, vagues ou carreaux,
+ * dans la couleur du vêtement et sa complémentaire. Style choisi d'après la couleur de base,
+ * donc stable pour une personne. p : position de repos en mètres.
+ */
+const PAGNE_GLSL = `
+vec3 pagneMotif(vec3 p, vec3 base) {
+  float h = fract(dot(base, vec3(7.13, 3.71, 5.37)) * 3.17);
+  if (h > 0.82 || dot(base, vec3(0.3, 0.59, 0.11)) < 0.02) return base;
+  float style = floor(h * 4.0 / 0.82);
+  vec3 b2 = mix(vec3(1.0) - base * 0.9, vec3(1.0, 0.8, 0.15), 0.35);
+  vec2 q = vec2(p.x + p.z * 0.7, p.y) * 9.0;
+  vec2 f = fract(q) - 0.5;
+  float m;
+  float ring = 0.0;
+  if (style < 1.0) { m = step(length(f), 0.3); ring = step(length(f), 0.12); }
+  else if (style < 2.0) { m = step(abs(f.x) + abs(f.y), 0.34); ring = step(abs(f.x) + abs(f.y), 0.12); }
+  else if (style < 3.0) { m = step(0.55, fract(q.y * 0.5 + 0.22 * sin(q.x * 1.4))); }
+  else { m = min(1.0, step(abs(f.x), 0.13) + step(abs(f.y), 0.13)); }
+  vec3 c = mix(base, b2, m);
+  return mix(c, base * 0.22, ring);
+}`;
+
+/** Matériau des personnages : peau légèrement satinée, tissus mats, pagnes à motifs (sauf Koffi). */
+function skinnedMaterial(pagne: boolean, toMeters: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = aKind;\nvRest = position * ${toMeters.toFixed(6)};`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vKind;')
+      .replace('#include <common>', `#include <common>\nvarying float vKind;\nvarying vec3 vRest;\n${PAGNE_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\n${pagne ? 'if (vKind > 1.5 && vKind < 3.5) diffuseColor.rgb = pagneMotif(vRest, diffuseColor.rgb);' : ''}`,
+      )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vKind > 0.5 && vKind < 1.5) roughnessFactor = 0.52;');
   };
+  mat.customProgramCacheKey = () => `chr-${pagne}-${toMeters.toFixed(6)}`;
   return mat;
 }
 
@@ -190,6 +222,11 @@ export function bakePose(base: CharacterBase, clip: THREE.AnimationClip | undefi
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', src.getAttribute('color').clone());
   g.setAttribute('aKind', src.getAttribute('aKind').clone());
+  // Position de repos en mètres, pour que les motifs de pagne restent collés au tissu.
+  src.computeBoundingBox();
+  const k = CHARACTER_HEIGHT / Math.max(1e-6, src.boundingBox!.max.y - src.boundingBox!.min.y);
+  const rest = (src.getAttribute('position').array as Float32Array).map((x) => x * k);
+  g.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
   g.setIndex(src.index!.clone());
   g.computeVertexNormals();
   return g;
@@ -200,15 +237,20 @@ export function crowdMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec3 iSkin;\nattribute vec3 iTop;\nattribute vec3 iBottom;')
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec3 aRest;\nattribute vec3 iSkin;\nattribute vec3 iTop;\nattribute vec3 iBottom;\nvarying float vKind;\nvarying vec3 vRest;')
       .replace(
         '#include <color_vertex>',
         `#include <color_vertex>
+        vKind = aKind;
+        vRest = aRest;
         if (aKind > 0.5 && aKind < 1.5) vColor.rgb = iSkin;
         else if (aKind > 1.5 && aKind < 2.5) vColor.rgb = iTop;
         else if (aKind > 2.5 && aKind < 3.5) vColor.rgb = iBottom;
         else if (aKind > 3.5) vColor.rgb = vec3(0.006, 0.004, 0.003);`,
       );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vKind;\nvarying vec3 vRest;\n${PAGNE_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKind > 1.5 && vKind < 3.5) diffuseColor.rgb = pagneMotif(vRest, diffuseColor.rgb);');
   };
   return mat;
 }
