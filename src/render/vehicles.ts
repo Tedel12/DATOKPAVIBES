@@ -81,10 +81,10 @@ export function zemGeometry(body = '#b0141e', shirt = '#f5c518'): THREE.BufferGe
   const torso = new THREE.CapsuleGeometry(0.19, 0.38, 4, 12);
   torso.scale(1.1, 1, 0.75).rotateX(0.32).translate(0, 1.25, -0.18);
   parts.push(paint(torso, shirt));
-  // Dossard vert des zémidjans (gilet).
+  // Chasuble jaune des zémidjans, un ton plus soutenu que les manches.
   const vest = new THREE.CapsuleGeometry(0.2, 0.2, 4, 12);
   vest.scale(1.12, 1, 0.78).rotateX(0.32).translate(0, 1.2, -0.18);
-  parts.push(paint(vest, '#1f8a3a'));
+  parts.push(paint(vest, '#e0a800'));
   for (const s of [-1, 1]) {
     parts.push(tube([[s * 0.24, 1.42, -0.12], [s * 0.3, 1.25, 0.12], [s * 0.3, 1.12, 0.32]], 0.055, shirt, 8));
     parts.push(paint(new THREE.SphereGeometry(0.05, 8, 6).translate(s * 0.3, 1.1, 0.35), skin));
