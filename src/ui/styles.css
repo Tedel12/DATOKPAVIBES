@@ -308,3 +308,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .objective .obj-time.hurry { background: #e03131; animation: pulse .4s infinite alternate; }
 .order.waiting { opacity: .6; }
 @media (max-width: 620px) { .objective { top: 150px; font-size: 13px; } }
+.shop-item .miss { color: #e03131; font-weight: 800; }

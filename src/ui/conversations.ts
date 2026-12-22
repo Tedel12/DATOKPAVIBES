@@ -113,6 +113,15 @@ export class Conversations {
         onPick: () => (vexed ? this.buy(stall, it, price) : this.haggleMenu(stall, it, price)),
       });
     }
+    if (!choices.length) {
+      const wares = s.items.slice(0, 3).map((i) => ITEM_BY_ID[i].name).join(', ');
+      if (g.phase === 'deliver') line = `Tu as l'air pressé ! Va livrer, je vends ${wares} quand tu reviens.`;
+      else if (!g.orders.length) line = `Ici c'est ${wares}. Prends d'abord une commande au téléphone, mon fils.`;
+      else {
+        const want = [...needed].slice(0, 2).map((i) => ITEM_BY_ID[i].name).join(' et ');
+        line = `Je vends ${wares}. ${want ? `Pour ${want}, suis les pastilles, ce n'est pas chez moi.` : ''}`;
+      }
+    }
     const treat = TREATS.find((t) => t.zone === s.zone);
     if (treat) {
       const owned = treat.kind === 'cosmetic' && this.d.owned().includes(treat.id);
@@ -153,7 +162,12 @@ export class Conversations {
 
   private buy(stall: number, item: string, price: number, thanks?: string): void {
     const g = this.d.game();
-    if (!g.buyAt(stall, item, price)) return this.close();
+    const why = g.whyCantBuy(item, price);
+    if (why || !g.buyAt(stall, item, price)) {
+      this.d.toast(why ?? 'Achat impossible', 'bad');
+      return this.close();
+    }
+    this.d.toast(`${ITEM_BY_ID[item].name} acheté : ${price.toLocaleString('fr-FR')} F`, 'small');
     const saved = ITEM_BY_ID[item].price - price;
     if (saved > 0) this.d.toast(`${saved.toLocaleString('fr-FR')} F économisés`, 'small');
     if (thanks) {
@@ -185,7 +199,8 @@ export class Conversations {
   }
 
   private passer(w: Walker): void {
-    w.wait = Math.max(w.wait, 4);
+    // Le passant s'arrête le temps de la discussion.
+    w.wait = Math.max(w.wait, 8);
     const gift = passerGift(this.rng);
     let text = pickLine(this.rng, 'passant');
     if (gift) {

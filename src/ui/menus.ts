@@ -96,6 +96,7 @@ export function showShop(parent: HTMLElement, save: SaveData, changed: () => voi
   const render = (): void => {
     s.querySelector('.panel')!.innerHTML = `
       <h1>Boutique</h1><h2>${iconSvg('coin', 20)} ${fmt(save.wallet)} de pourboires</h2>
+      <p>Les pourboires de chaque partie s'ajoutent ici. Livre vite pour en gagner plus.</p>
       <div class="shop">${SHOP.map((it) => {
         const owned = save.owned.includes(it.id);
         const can = save.wallet >= it.price;
@@ -103,6 +104,7 @@ export function showShop(parent: HTMLElement, save: SaveData, changed: () => voi
           <div class="si-icon">${iconSvg(it.icon, 34)}</div>
           <b>${it.name}</b><small>${it.desc}</small>
           <button class="btn small" data-id="${it.id}" ${owned || !can ? 'disabled' : ''}>${owned ? 'Acheté' : fmt(it.price)}</button>
+          ${!owned && !can ? `<small class="miss">Il manque ${fmt(it.price - save.wallet)}</small>` : ''}
         </div>`;
       }).join('')}</div>
       <div class="row"><button class="btn alt close">Retour</button></div>`;

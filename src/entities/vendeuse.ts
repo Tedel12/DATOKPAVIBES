@@ -45,7 +45,7 @@ export class VendeuseSystem {
     for (const v of this.list) {
       if (v.cooldown > 0 || Math.hypot(px - v.x, pz - v.z) > PUSHY_RADIUS) continue;
       const items = [...needed];
-      const offer = items.length && this.rng.chance(0.4) ? this.rng.pick(items) : null;
+      const offer = items.length && this.rng.chance(0.7) ? this.rng.pick(items) : null;
       this.hold = { vendeuse: v, offer };
       return this.hold;
     }

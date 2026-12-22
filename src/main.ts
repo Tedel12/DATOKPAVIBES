@@ -430,7 +430,13 @@ async function boot(): Promise<void> {
   hud.takeBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     const h = obstacles.vendeuses.hold;
-    if (h?.offer && game.buyOffer(h.offer, OFFER_PRICE)) {
+    if (!h?.offer) return;
+    const why = game.whyCantBuy(h.offer, ITEM_BY_ID[h.offer].price);
+    if (why) {
+      hud.toast(why, 'bad');
+      return;
+    }
+    if (game.buyOffer(h.offer, OFFER_PRICE)) {
       obstacles.vendeuses.dismiss();
       hud.showHold(false);
     }
@@ -698,7 +704,7 @@ async function boot(): Promise<void> {
       lights.setTime(evening(game.t), sky, renderer);
       dust.update(performance.now() / 1000, pos, lights.sun.color, lights.night);
       updateBubble();
-      hud.showTalk(live && !!talk.target && !dialog.visible && !obstacles.vendeuses.hold);
+      hud.showTalk(live && !!talk.target && !dialog.visible && !obstacles.vendeuses.hold, talk.target ? { vendeuse: 'Vendeuse', policier: 'Policier', passant: 'Passant' }[talk.target.kind] : '');
       if (live) {
         guideTimer -= dt;
         if (guideTimer <= 0) {

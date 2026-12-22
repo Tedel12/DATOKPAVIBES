@@ -301,6 +301,16 @@ export class Game {
     return this.orders.find((o) => o.items.some((i) => !i.picked && i.id === item));
   }
 
+  /** Pourquoi Koffi ne peut pas acheter cet article à ce prix (null s'il le peut). */
+  whyCantBuy(item: string, price: number): string | null {
+    if (this.phase !== 'collect') return 'Livre d’abord ta tournée !';
+    if (!this.orders.length) return 'Accepte d’abord une commande au téléphone';
+    if (this.bagCount() >= this.opts.capacity) return 'Sac plein !';
+    if (!this.orderNeeding(item)) return `${ITEM_BY_ID[item].name} n’est pas sur ta liste`;
+    if (this.cash < price) return `Pas assez d’argent (${price.toLocaleString('fr-FR')} F)`;
+    return null;
+  }
+
   /** Achat après marchandage : l'article va dans le sac au prix convenu. */
   buyAt(stall: number, item: string, price: number): boolean {
     if (this.bagCount() >= this.opts.capacity) {

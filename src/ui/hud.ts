@@ -67,8 +67,13 @@ export class Hud {
   }
 
   /** Bouton « Parler » visible quand quelqu'un est assez près. */
-  showTalk(on: boolean): void {
+  /** Bouton « Parler » avec le nom de la personne visée (T au clavier). */
+  showTalk(on: boolean, who = ''): void {
     this.talkBtn.style.display = on ? 'grid' : 'none';
+    if (on && this.talkBtn.dataset.who !== who) {
+      this.talkBtn.dataset.who = who;
+      this.talkBtn.querySelector('span')!.innerHTML = `Parler (T)<br>${who}`;
+    }
   }
 
   /** Argent en poche (sert à payer les articles). */
