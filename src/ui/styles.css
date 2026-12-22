@@ -260,3 +260,39 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .dialog .dl-choices button:hover { background: #e2dbff; }
 .dialog .dl-choices button:disabled { opacity: 0.45; cursor: default; }
 .dialog .dl-choices small { display: block; font-weight: 700; font-size: 11px; color: #6c6489; }
+
+/* ---------- Titre : véhicules ---------- */
+.vehicles { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.veh { display: grid; place-items: center; gap: 2px; width: 84px; padding: 8px 0; border-radius: 16px; border: 3px solid transparent; background: var(--indigo); color: #fff; font: 900 13px var(--font); cursor: pointer; }
+.veh.on { border-color: var(--orange); background: #3d3a8f; }
+.veh:disabled { opacity: 0.35; cursor: default; }
+.btn svg { vertical-align: -4px; }
+.btn.small { font-size: 14px; padding: 8px 12px; min-height: 36px; }
+
+/* ---------- Boutique ---------- */
+.shop { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.shop-item { background: #f6f1ea; border-radius: 16px; padding: 10px; display: grid; gap: 4px; justify-items: center; text-align: center; }
+.shop-item small { font-weight: 700; font-size: 11px; opacity: 0.75; min-height: 28px; }
+.shop-item.owned { background: #e6f7ea; }
+.si-icon { width: 54px; height: 54px; border-radius: 50%; background: var(--indigo); display: grid; place-items: center; }
+@media (max-width: 560px) { .shop { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- Réglages ---------- */
+.settings { display: grid; gap: 10px; margin: 12px 0 16px; text-align: left; min-width: 300px; }
+.set { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-weight: 800; }
+.set small { display: block; font-size: 11px; opacity: 0.7; }
+.sw { width: 52px; height: 30px; border-radius: 15px; border: 0; background: #ced4da; position: relative; cursor: pointer; }
+.sw i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.sw.on { background: #2f9e44; }
+.sw.on i { left: 25px; }
+.seg3 { display: flex; background: #eee6da; border-radius: 12px; padding: 3px; }
+.seg3 button { border: 0; background: transparent; font: 800 13px var(--font); padding: 6px 10px; border-radius: 9px; cursor: pointer; color: var(--ink); }
+.seg3 button.on { background: var(--orange); color: #fff; }
+
+/* ---------- Guide ---------- */
+.tuto .panel { max-width: 360px; }
+.tuto-icon { width: 76px; height: 76px; border-radius: 50%; background: var(--orange); display: grid; place-items: center; margin: 0 auto 8px; }
+.tuto .dots { display: flex; gap: 6px; justify-content: center; margin: 10px 0; }
+.tuto .dots i { width: 9px; height: 9px; border-radius: 50%; background: #dee2e6; }
+.tuto .dots i.on { background: var(--orange); }
+.tuto .skip { display: block; margin-top: 10px; font-weight: 800; font-size: 13px; color: var(--indigo); }

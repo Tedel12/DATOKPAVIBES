@@ -15,7 +15,7 @@ import { ZemSystem } from './entities/zem';
 import { buildHazards, type HazardsView } from './world/build/hazards';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
-import { Game, DEFAULT_OPTIONS } from './game/state';
+import { Game } from './game/state';
 import { evening, formatClock, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
@@ -48,7 +48,9 @@ import { iconSvg } from './ui/icons';
 import { Hud } from './ui/hud';
 import { OrderCards } from './ui/orders-cards';
 import { Minimap } from './ui/minimap';
-import { endScreenHtml, showScreen } from './ui/menus';
+import { endScreenHtml, showScreen, showShop, showTitle, showTutorial } from './ui/menus';
+import { optionsFor } from './game/shop';
+import { Cell } from './world/grid';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -143,6 +145,8 @@ async function boot(): Promise<void> {
   let shake = 0;
   let guideTimer = 0;
   let mapTargets: { x: number; z: number }[] = [];
+  /** Cases où Koffi peut aller : à vélo ou à moto, les ruelles d'une case sont fermées. */
+  let moveCells: Uint8Array;
   const prev = new THREE.Vector2();
   const pos = new THREE.Vector3();
 
@@ -199,7 +203,16 @@ async function boot(): Promise<void> {
     scene.add(decor.group);
     minimap.setMarket(market);
     cards.clear();
-    game = new Game(market, { ...DEFAULT_OPTIONS, maxActive: 2, noGuide: !save.settings.guide });
+    const opts = optionsFor(save);
+    game = new Game(market, opts);
+    const vehicle = opts.noRuelles ? save.vehicle : 'pied';
+    koffi.setVehicle(vehicle);
+    moveCells = market.cells;
+    if (opts.noRuelles) {
+      moveCells = market.cells.slice();
+      for (let i = 0; i < moveCells.length; i++) if (market.lane[i] === 1 && moveCells[i] === Cell.Alley) moveCells[i] = Cell.Wall;
+    }
+    lights.headlamp = save.owned.includes('lampe');
     bindGameEvents();
     const e0 = market.exits[0];
     const [dx, dy] = DIRS[e0.inward];
@@ -209,7 +222,7 @@ async function boot(): Promise<void> {
     crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.level === 'high' ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
     people = buildPeople(market, peopleBases, bank, crowd, looks, new Set(market.pushy));
     scene.add(people.group);
-    obstacles = new Obstacles(market, false, q.level === 'high' ? 14 : 7);
+    obstacles = new Obstacles(market, vehicle === 'moto', q.level === 'high' ? 14 : 7);
     hazards = buildHazards(obstacles, peopleBases, bank, seed);
     scene.add(hazards.group);
     traffic = buildTraffic(obstacles.traffic, peopleBases[3], bank, q.level === 'high' ? 3 : 1);
@@ -297,7 +310,7 @@ async function boot(): Promise<void> {
       save.games++;
       writeSave(save);
       setTimeout(() => {
-        showScreen(ui, endScreenHtml(r, save.best, record), { '.again': () => void play() });
+        showScreen(ui, endScreenHtml(r, save.best, record), { '.again': () => void play(), '.shop': () => showShop(ui, save, persist, title) });
       }, 600);
     });
   };
@@ -391,6 +404,27 @@ async function boot(): Promise<void> {
     }
   });
 
+  const persist = (): void => {
+    writeSave(save);
+    audio.setSound(save.settings.sound);
+    audio.setMusic(save.settings.music);
+  };
+  /** Écran titre ; le guide de prise en main passe avant la toute première partie. */
+  function title(): void {
+    showTitle(ui, save, {
+      changed: persist,
+      play: () => {
+        audio.unlock();
+        if (save.tutorialDone) return void play();
+        showTutorial(ui, () => {
+          save.tutorialDone = true;
+          persist();
+          void play();
+        });
+      },
+    });
+  }
+
   const play = async (): Promise<void> => {
     audio.unlock();
     await newGame(randomSeed());
@@ -404,8 +438,16 @@ async function boot(): Promise<void> {
     showScreen(
       ui,
       `<h1>Pause</h1><p>${formatClock(game.t)} · ${game.score.toLocaleString('fr-FR')} F</p>
-       <div class="row"><button class="btn resume">Reprendre</button><button class="btn alt restart">Recommencer</button></div>`,
-      { '.resume': () => (paused = false), '.restart': () => void play() },
+       <div class="row"><button class="btn resume">Reprendre</button><button class="btn alt restart">Recommencer</button><button class="btn alt home">Menu</button></div>`,
+      {
+        '.resume': () => (paused = false),
+        '.restart': () => void play(),
+        '.home': () => {
+          running = false;
+          paused = false;
+          title();
+        },
+      },
     );
   };
 
@@ -459,18 +501,10 @@ async function boot(): Promise<void> {
   await newGame(Number.isFinite(hashSeed) && hashSeed > 0 ? hashSeed : randomSeed());
   loading.style.opacity = '0';
   setTimeout(() => loading.remove(), 600);
-  showScreen(
-    ui,
-    `<h1>Dantokpa Dash</h1><h2>24 décembre, 18h00. Les commandes tombent !</h2>
-     ${save.best ? `<p>Record : ${save.best.toLocaleString('fr-FR')} F · Pourboires : ${save.wallet.toLocaleString('fr-FR')} F</p>` : '<p>Ramasse les articles dans les allées, livre-les à la bonne sortie avant la fin du chrono.</p>'}
-     <div class="row" style="margin-top:12px"><button class="btn play">Jouer</button></div>`,
-    {
-      '.play': () => {
-        audio.unlock();
-        running = true;
-      },
-    },
-  );
+  audio.setSound(save.settings.sound);
+  audio.setMusic(save.settings.music);
+  title();
+
 
   // Bulle de la vendeuse insistante la plus proche (ou de celle qui retient Koffi).
   const bubblePos = new THREE.Vector3();
@@ -517,7 +551,7 @@ async function boot(): Promise<void> {
       pathLine.hide();
     } else {
       const from = idx(Math.max(0, Math.min(GRID - 1, toCell(player.x))), Math.max(0, Math.min(GRID - 1, toCell(player.z))));
-      const path = findPath(market.cells, market.lane, from, target.cell);
+      const path = findPath(market.cells, market.lane, from, target.cell, { noRuelles: game.opts.noRuelles });
       if (path) {
         const pts = [{ x: player.x, z: player.z }, ...path.cells.slice(1).map((c) => ({ x: cellCenter(c % GRID), z: cellCenter(Math.floor(c / GRID)) }))];
         pathLine.set(pts, target.kind === 'door' ? '#7bff9a' : '#ffb347');
@@ -544,9 +578,9 @@ async function boot(): Promise<void> {
       if (wayShown > 0) wayShown -= dt;
       const fx = obstacles.update(dt, game.t, player, game.neededItems());
       if (fx.frozen) player.vx = player.vz = 0;
-      stepPlayer(player, fx.frozen ? { x: 0, y: 0 } : st.move, tpc.yaw, dt, market.cells, mul * fx.speed, fx.grip);
+      stepPlayer(player, fx.frozen ? { x: 0, y: 0 } : st.move, tpc.yaw, dt, moveCells, mul * fx.speed, fx.grip);
       crowd.update(dt, player.x, player.z);
-      if (crowd.pushOut(player)) resolveCircle(player, market.cells);
+      if (crowd.pushOut(player)) resolveCircle(player, moveCells);
       // Pas d'achat automatique pendant une discussion (on marchande d'abord).
       game.update(dt, player.x, player.z, fx.down || dialog.visible);
       talk.update(dt, player.x, player.z);

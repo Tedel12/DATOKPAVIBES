@@ -32,7 +32,8 @@ function wheel(z: number, parts: THREE.BufferGeometry[]): void {
   }
 }
 
-export function zemGeometry(body = '#b0141e', shirt = '#f5c518'): THREE.BufferGeometry {
+/** Zem (moto) ; rider = false pour la moto de Koffi, sans conducteur. */
+export function zemGeometry(body = '#b0141e', shirt = '#f5c518', rider = true): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   wheel(0.66, parts);
   wheel(-0.62, parts);
@@ -70,6 +71,8 @@ export function zemGeometry(body = '#b0141e', shirt = '#f5c518'): THREE.BufferGe
     parts.push(paint(new THREE.SphereGeometry(0.045, 8, 6).scale(1.3, 1, 0.4).translate(s * 0.25, 1.3, 0.36), '#9aa0a6'));
   }
   parts.push(paint(new THREE.BoxGeometry(0.12, 0.05, 0.03).translate(0, 0.78, -0.92), '#ff2d2d'));
+
+  if (!rider) return mergeGeometries(parts)!;
 
   // Conducteur assis : jambes pliées, buste penché, bras vers le guidon, casque.
   const pants = '#2f2f45';
@@ -203,4 +206,57 @@ export function carMaterial(night: { value: number }): THREE.MeshStandardMateria
       );
   };
   return mat;
+}
+
+/** Points d'appui du pilote (repère du véhicule, avant = +z). */
+export interface RiderPose {
+  seat: THREE.Vector3;
+  grip: THREE.Vector3;
+  /** Pédalier (vélo) ou repose-pieds (moto). */
+  feet: THREE.Vector3;
+  pedal: boolean;
+}
+
+export const BIKE_POSE: RiderPose = { seat: new THREE.Vector3(0, 0.98, -0.3), grip: new THREE.Vector3(0.27, 1.08, 0.36), feet: new THREE.Vector3(0.12, 0.32, 0.02), pedal: true };
+export const MOTO_POSE: RiderPose = { seat: new THREE.Vector3(0, 0.88, -0.28), grip: new THREE.Vector3(0.3, 1.1, 0.32), feet: new THREE.Vector3(0.2, 0.42, 0.18), pedal: false };
+
+/** Vélo de livreur : cadre bleu, panier avant, porte-bagages, pédalier. */
+export function bicycleGeometry(frame = '#1c7ed6'): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const z of [0.55, -0.55]) {
+    parts.push(paint(new THREE.TorusGeometry(0.33, 0.03, 8, 28).rotateY(Math.PI / 2).translate(0, 0.34, z), '#161616'));
+    parts.push(paint(new THREE.TorusGeometry(0.3, 0.01, 4, 28).rotateY(Math.PI / 2).translate(0, 0.34, z), '#c8ccd2'));
+    for (let k = 0; k < 6; k++) parts.push(paint(new THREE.CylinderGeometry(0.004, 0.004, 0.6, 3).rotateX((k / 6) * Math.PI).translate(0, 0.34, z), '#d0d4da'));
+    parts.push(paint(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8).rotateZ(Math.PI / 2).translate(0, 0.34, z), '#9aa0a6'));
+  }
+  // Cadre en losange.
+  const P = {
+    bb: [0, 0.34, 0] as [number, number, number],
+    seat: [0, 0.9, -0.22] as [number, number, number],
+    head: [0, 0.88, 0.4] as [number, number, number],
+    rear: [0, 0.34, -0.55] as [number, number, number],
+    front: [0, 0.34, 0.55] as [number, number, number],
+  };
+  parts.push(tube([P.bb, P.seat], 0.022, frame, 2));
+  parts.push(tube([P.bb, P.head], 0.024, frame, 2));
+  parts.push(tube([P.seat, P.head], 0.02, frame, 2));
+  for (const sx of [-0.05, 0.05]) {
+    parts.push(tube([[sx, 0.34, 0], [sx, 0.34, -0.55]], 0.012, frame, 2));
+    parts.push(tube([[sx, 0.9, -0.22], [sx, 0.34, -0.55]], 0.012, frame, 2));
+    parts.push(tube([[sx, 0.88, 0.4], [sx, 0.34, 0.55]], 0.014, '#c8ccd2', 2));
+  }
+  // Selle, tige, guidon.
+  parts.push(tube([P.seat, [0, 0.98, -0.26]], 0.014, '#c8ccd2', 2));
+  parts.push(paint(new THREE.CapsuleGeometry(0.07, 0.14, 3, 8).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, 1.0, -0.28), '#1b1b1b'));
+  parts.push(tube([[0, 0.88, 0.4], [0, 1.04, 0.38]], 0.016, '#c8ccd2', 2));
+  parts.push(tube([[-0.3, 1.08, 0.32], [-0.15, 1.05, 0.38], [0.15, 1.05, 0.38], [0.3, 1.08, 0.32]], 0.014, '#2b2b2b', 8));
+  // Pédalier et pédales.
+  parts.push(paint(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14).rotateZ(Math.PI / 2).translate(0.06, 0.34, 0), '#9aa0a6'));
+  for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.09, 0.02, 0.06).translate(s * 0.13, 0.34 + s * 0.12, s * 0.06), '#2b2b2b'));
+  // Panier avant en osier et porte-bagages.
+  parts.push(paint(new THREE.BoxGeometry(0.34, 0.2, 0.26).translate(0, 0.98, 0.62), '#c08457'));
+  parts.push(paint(new THREE.BoxGeometry(0.3, 0.02, 0.36).translate(0, 0.72, -0.5), '#2b2b2b'));
+  // Garde-boues.
+  for (const z of [0.55, -0.55]) parts.push(paint(new THREE.TorusGeometry(0.37, 0.02, 4, 16, Math.PI * 0.6).rotateY(Math.PI / 2).rotateX(z > 0 ? -0.2 : 0.9).translate(0, 0.34, z), frame));
+  return mergeGeometries(parts)!;
 }

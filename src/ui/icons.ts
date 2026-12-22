@@ -59,6 +59,11 @@ const ICONS: Record<string, string> = {
   vendeuse: `<path d="M6 7c0-2 3-4 6-4s6 2 6 4l-1 1H7z" fill="#9c36b5" ${S}/><circle cx="12" cy="10" r="3.3" fill="#8d5524" ${S}/><path d="M5 21c0-4 3-7 7-7s7 3 7 7z" fill="#e8590c" ${S}/>`,
   haggle: `<circle cx="9" cy="12" r="6" fill="#fcc419" ${S}/><path d="M14 9l6 0M14 15h6M17 6l-3 12" fill="none" stroke="${O}" stroke-width="1.8" stroke-linecap="round"/>`,
   gift: `<rect x="4" y="9" width="16" height="11" rx="1.5" fill="#f03e3e" ${S}/><rect x="3" y="7" width="18" height="4" rx="1" fill="#ff8787" ${S}/><path d="M12 7v13" stroke="#ffd43b" stroke-width="2.4"/><path d="M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0" fill="none" ${S}/>`,
+  pied: `<circle cx="13" cy="4.5" r="2.2" fill="#fff" ${S}/><path d="M11 9l-3 4M11 9l3 1 2 3M11 9l-1 6-3 5M10 15l4 2 1 4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  velo: `<circle cx="6" cy="16" r="3.6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="18" cy="16" r="3.6" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 16l4-7h6l2 7M10 9l3 7h-7M15 6h3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  gear: `<circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
+  shop: `<path d="M4 9h16l-1.5 11h-13z" fill="#fff" ${S}/><path d="M8 9V7a4 4 0 0 1 8 0v2" fill="none" stroke="#fff" stroke-width="2"/>`,
+  play: `<path d="M8 5l11 7-11 7z" fill="#fff"/>`,
   menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
 };
 

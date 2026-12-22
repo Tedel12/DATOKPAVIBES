@@ -2,6 +2,7 @@
 // Au chargement, les morceaux d'un personnage (peau, haut, bas…) sont fusionnés en un seul maillage
 // à couleurs par sommet : 1 draw call par personnage, ombrage lissé.
 import * as THREE from 'three';
+import { BIKE_POSE, MOTO_POSE, bicycleGeometry, zemGeometry, type RiderPose } from '../render/vehicles';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -289,6 +290,48 @@ export interface KoffiView {
   update(dt: number, speed: number, turnRate: number): void;
   /** Accessoires achetés (casquette en wax, lunettes, bracelet). */
   setCosmetics(owned: string[]): void;
+  /** À pied, à vélo ou à moto. */
+  setVehicle(kind: 'pied' | 'velo' | 'moto'): void;
+}
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
+const _qp = new THREE.Quaternion();
+
+/** Tourne `bone` pour que la direction os -> `child` pointe vers `target` (monde). */
+function aimAt(bone: THREE.Object3D, child: THREE.Object3D, target: THREE.Vector3): void {
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldPosition(_a);
+  child.updateWorldMatrix(false, false);
+  child.getWorldPosition(_b);
+  const from = _b.sub(_a).normalize();
+  const to = target.clone().sub(_a).normalize();
+  _qa.setFromUnitVectors(from, to);
+  bone.getWorldQuaternion(_qb);
+  _qb.premultiply(_qa);
+  bone.parent!.getWorldQuaternion(_qp);
+  bone.quaternion.copy(_qp.invert().multiply(_qb));
+  bone.updateWorldMatrix(false, true);
+}
+
+/**
+ * Cinématique inverse à deux os (cuisse-tibia, bras-avant-bras) : place l'extrémité sur `goal`,
+ * le genou ou le coude plié vers `bend` (direction monde).
+ */
+function twoBone(root: THREE.Object3D, mid: THREE.Object3D, end: THREE.Object3D, goal: THREE.Vector3, bend: THREE.Vector3, l1: number, l2: number): void {
+  const h = new THREE.Vector3();
+  root.getWorldPosition(h);
+  const v = goal.clone().sub(h);
+  const d = Math.min(v.length(), l1 + l2 - 1e-3);
+  const u = v.normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const n = bend.clone().sub(u.clone().multiplyScalar(bend.dot(u))).normalize();
+  const knee = h.clone().add(u.clone().multiplyScalar(a)).add(n.multiplyScalar(hh));
+  aimAt(root, mid, knee);
+  aimAt(mid, end, h.add(u.multiplyScalar(d)));
 }
 
 /** Motif wax peint en Canvas pour la casquette achetée. */
@@ -421,6 +464,64 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
     attach(torso, bag, new THREE.Vector3(tp.x + 0.27, 0.95, tp.z + 0.02), holder);
   }
 
+  // Véhicule : le modèle est posé sur la selle, jambes et bras recalés à chaque image.
+  const ride = new THREE.Group();
+  holder.add(ride);
+  const rideMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 });
+  const rideMeshes: Partial<Record<'velo' | 'moto', THREE.Mesh>> = {};
+  let pose: RiderPose | null = null;
+  let pedal = 0;
+  const limb = (a: string, b: string, c: string) => {
+    const r = findBone(model, a);
+    const m2 = findBone(model, b);
+    const e = findBone(model, c);
+    if (!r || !m2 || !e) return null;
+    const p1 = new THREE.Vector3();
+    const p2 = new THREE.Vector3();
+    const p3 = new THREE.Vector3();
+    r.getWorldPosition(p1);
+    m2.getWorldPosition(p2);
+    e.getWorldPosition(p3);
+    return { r, m: m2, e, l1: p1.distanceTo(p2), l2: p2.distanceTo(p3) };
+  };
+  holder.updateMatrixWorld(true);
+  const legs = [limb('UpperLeg.L', 'LowerLeg.L', 'Foot.L'), limb('UpperLeg.R', 'LowerLeg.R', 'Foot.R')];
+  const armsIk = [limb('UpperArm.L', 'LowerArm.L', 'Fist.L'), limb('UpperArm.R', 'LowerArm.R', 'Fist.R')];
+  const hipsBone = findBone(model, 'Hips');
+  const hipsY0 = (() => {
+    const p = new THREE.Vector3();
+    hipsBone?.getWorldPosition(p);
+    return p.y - holder.position.y;
+  })();
+  const goal = new THREE.Vector3();
+  const bend = new THREE.Vector3();
+  const applyRide = (dt: number, speed: number): void => {
+    if (!pose) return;
+    holder.updateMatrixWorld(true);
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(holder.matrixWorld);
+    const upW = new THREE.Vector3(0, 1, 0);
+    if (pose.pedal) pedal += dt * speed * 1.6;
+    legs.forEach((l, i) => {
+      if (!l) return;
+      const side = i === 0 ? 1 : -1; // gauche = +x pour un personnage qui regarde +z
+      const ph = pedal + (i === 0 ? 0 : Math.PI);
+      const r = pose!.pedal ? 0.12 : 0;
+      goal.set(side * pose!.feet.x, pose!.feet.y + Math.cos(ph) * r, pose!.feet.z + Math.sin(ph) * r);
+      ride.localToWorld(goal);
+      bend.copy(fwd).addScaledVector(upW, 0.3);
+      twoBone(l.r, l.m, l.e, goal, bend, l.l1, l.l2);
+    });
+    armsIk.forEach((l, i) => {
+      if (!l) return;
+      const side = i === 0 ? 1 : -1;
+      goal.set(side * pose!.grip.x, pose!.grip.y, pose!.grip.z);
+      ride.localToWorld(goal);
+      bend.set(0, -1, 0).addScaledVector(fwd, -0.4);
+      bend.x += side * 0.3;
+      twoBone(l.r, l.m, l.e, goal, bend, l.l1, l.l2);
+    });
+  };
+
   const mixer = new THREE.AnimationMixer(model);
   const act = (name: string): THREE.AnimationAction | null => {
     const clip = bank.get(name);
@@ -461,6 +562,24 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
 
   return {
     object: holder,
+    setVehicle(kind) {
+      for (const m2 of Object.values(rideMeshes)) m2.visible = false;
+      if (kind === 'pied') {
+        pose = null;
+        model.position.set(0, 0, 0);
+        return;
+      }
+      if (!rideMeshes[kind]) {
+        const mesh = new THREE.Mesh(kind === 'velo' ? bicycleGeometry() : zemGeometry('#2b2f6b', '#ffffff', false), rideMat);
+        mesh.castShadow = true;
+        ride.add(mesh);
+        rideMeshes[kind] = mesh;
+      }
+      rideMeshes[kind]!.visible = true;
+      pose = kind === 'velo' ? BIKE_POSE : MOTO_POSE;
+      // Hanches juste au-dessus de la selle.
+      model.position.set(0, pose.seat.y + 0.05 - hipsY0, pose.seat.z + 0.02);
+    },
     setCosmetics(owned) {
       const hasWax = owned.includes('casquette-wax');
       if (hasWax && !wax) wax = waxTexture();
@@ -480,7 +599,9 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
       reaction = { steps, t: steps[0][1] };
       startReaction(steps[0][0], steps[0][1]);
     },
-    update(dt, speed, turnRate) {
+    update(dt, rawSpeed, turnRate) {
+      // Sur un véhicule, le corps reste en pose d'attente : jambes et bras sont recalés ensuite.
+      const speed = pose ? 0 : rawSpeed;
       let loco = 1;
       if (reaction) {
         reaction.t -= dt;
@@ -512,9 +633,11 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
         f.proxy.quaternion.copy(f.foot.quaternion);
         f.foot.scale.setScalar(0.05);
       }
-      const targetLean = Math.max(-0.25, Math.min(0.25, -turnRate * speed * 0.025));
+      if (pose && !reaction) applyRide(dt, rawSpeed);
+      const targetLean = Math.max(-0.25, Math.min(0.25, -turnRate * rawSpeed * (pose ? 0.04 : 0.025)));
       lean += (targetLean - lean) * Math.min(1, dt * 8);
       model.rotation.z = lean;
+      ride.rotation.z = lean;
     },
   };
 }
