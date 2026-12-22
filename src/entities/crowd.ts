@@ -139,3 +139,25 @@ export class Crowd {
   }
 }
 
+
+/** Zones de foule dense (à partir de 20h) : ralentissent de 25 %. */
+export interface DenseZone {
+  x: number;
+  z: number;
+  r: number;
+}
+
+export function makeDenseZones(cells: Uint8Array, lane: Uint8Array, rng: Rng, n: number, avoid: { x: number; z: number }): DenseZone[] {
+  const spots: number[] = [];
+  for (let i = 0; i < cells.length; i++) if (cells[i] === Cell.Alley && lane[i] >= 2) spots.push(i);
+  const out: DenseZone[] = [];
+  for (let k = 0; k < 80 && out.length < n; k++) {
+    const c = rng.pick(spots);
+    const x = cellCenter(c % GRID);
+    const z = cellCenter(Math.floor(c / GRID));
+    if (Math.hypot(x - avoid.x, z - avoid.z) < 8) continue;
+    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 14)) continue;
+    out.push({ x, z, r: 3.2 });
+  }
+  return out;
+}

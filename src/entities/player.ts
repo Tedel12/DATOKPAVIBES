@@ -28,7 +28,8 @@ const DECEL = 28;
 const TURN = 14;
 
 /** Avance d'un pas. camYaw : direction de la caméra (avant écran = (sin, cos)). */
-export function stepPlayer(p: PlayerState, input: MoveInput, camYaw: number, dt: number, cells: Uint8Array, speedMul = 1): void {
+/** grip < 1 : Koffi glisse (accélère et freine moins vite). */
+export function stepPlayer(p: PlayerState, input: MoveInput, camYaw: number, dt: number, cells: Uint8Array, speedMul = 1, grip = 1): void {
   const fx = Math.sin(camYaw);
   const fz = Math.cos(camYaw);
   // Droite écran = avant × haut.
@@ -38,7 +39,7 @@ export function stepPlayer(p: PlayerState, input: MoveInput, camYaw: number, dt:
   const tx = (fx * input.y + rx * input.x) * max;
   const tz = (fz * input.y + rz * input.x) * max;
   const moving = input.x * input.x + input.y * input.y > 0.0004;
-  const rate = (moving ? ACCEL : DECEL) * dt;
+  const rate = (moving ? ACCEL : DECEL) * grip * dt;
   const dvx = tx - p.vx;
   const dvz = tz - p.vz;
   const dl = Math.hypot(dvx, dvz);

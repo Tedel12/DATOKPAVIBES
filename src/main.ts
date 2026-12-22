@@ -9,6 +9,9 @@ import { loadSave, writeSave } from './core/save';
 import { loadGltf, loadTexture, loadedBytes } from './assets/loader';
 import { AnimationBank, createKoffi, prepareBase, randomLook, type CharacterBase, type Look } from './assets/characters';
 import { Crowd } from './entities/crowd';
+import { OFFER_PRICE } from './entities/vendeuse';
+import { Obstacles } from './game/obstacles';
+import { buildHazards, type HazardsView } from './world/build/hazards';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, DEFAULT_OPTIONS } from './game/state';
@@ -29,6 +32,7 @@ import { Markers, makeItemAtlas } from './render/markers';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
 import { DebugPanel } from './ui/debug';
+import { iconSvg } from './ui/icons';
 import { Hud } from './ui/hud';
 import { OrderCards } from './ui/orders-cards';
 import { Minimap } from './ui/minimap';
@@ -92,6 +96,8 @@ async function boot(): Promise<void> {
   let view: MarketView | null = null;
   let exits: ExitsView | null = null;
   let people: PeopleView | null = null;
+  let hazards: HazardsView | null = null;
+  let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
   let player: PlayerState;
@@ -123,6 +129,10 @@ async function boot(): Promise<void> {
       scene.remove(people.group);
       people.dispose();
     }
+    if (hazards) {
+      scene.remove(hazards.group);
+      hazards.dispose();
+    }
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
@@ -138,8 +148,13 @@ async function boot(): Promise<void> {
     player = createPlayer(cellCenter(market.start.x), cellCenter(market.start.y), heading);
     prev.set(player.x, player.z);
     crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.level === 'high' ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
-    people = buildPeople(market, peopleBases, bank, crowd, looks);
+    people = buildPeople(market, peopleBases, bank, crowd, looks, new Set(market.pushy));
     scene.add(people.group);
+    obstacles = new Obstacles(market);
+    hazards = buildHazards(obstacles, peopleBases, bank, seed);
+    scene.add(hazards.group);
+    bindObstacleEvents();
+    hud.showHold(false);
     tpc.yaw = heading;
     tpc.snap();
     sprintLeft = sprintCool = 0;
@@ -160,6 +175,7 @@ async function boot(): Promise<void> {
       vibrate(30);
       hud.toast(ITEM_BY_ID[item].name, 'small');
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
+      koffi.react('pick');
       guideTimer = 0;
     });
     game.events.on('full', () => hud.toast('Sac plein !', 'bad'));
@@ -193,6 +209,59 @@ async function boot(): Promise<void> {
       }, 600);
     });
   };
+
+  const bindObstacleEvents = (): void => {
+    obstacles.events.on('zemHit', () => {
+      koffi.react('down');
+      const lost = game.dropRandomItem();
+      game.resetCombo();
+      koffi.setBagFill(game.bagCount(), game.opts.capacity);
+      vibrate([120, 60, 200]);
+      shake = 0.6;
+      hud.toast('Aïe, un zem !', 'bad');
+      if (lost) hud.toast(`${ITEM_BY_ID[lost].name} perdu`, 'small', 500);
+      guideTimer = 0;
+    });
+    obstacles.events.on('bump', () => {
+      koffi.react('bump');
+      vibrate(80);
+      shake = 0.2;
+      hud.toast('Pardon, Maman !', 'small');
+    });
+    obstacles.events.on('basin', () => {
+      game.resetCombo();
+      vibrate([80, 40, 80]);
+      hud.toast('La bassine est tombée ! Combo perdu', 'bad');
+    });
+    obstacles.events.on('splash', () => vibrate(20));
+    obstacles.events.on('hold', (h) => {
+      vibrate(40);
+      hud.showHold(true, h.offer ? { item: h.offer, price: OFFER_PRICE } : null);
+    });
+    obstacles.events.on('dense', (zones) => {
+      people!.setDense(zones);
+      hud.toast(game.t >= 180 ? 'Rush de 21h !' : '20h : la foule arrive', 'small');
+    });
+  };
+
+  const noThanks = (): void => {
+    if (!obstacles.vendeuses.hold) return;
+    obstacles.vendeuses.dismiss();
+    hud.showHold(false);
+    hud.toast('Non merci !', 'small');
+  };
+  hud.noThanksBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    noThanks();
+  });
+  hud.takeBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const h = obstacles.vendeuses.hold;
+    if (h?.offer && game.buyOffer(h.offer, OFFER_PRICE)) {
+      obstacles.vendeuses.dismiss();
+      hud.showHold(false);
+    }
+  });
 
   const play = async (): Promise<void> => {
     await newGame(randomSeed());
@@ -230,6 +299,7 @@ async function boot(): Promise<void> {
     if (a === 'reseed' && running) void newGame(randomSeed());
     if (a === 'pause') pause();
     if (a === 'sprint') sprint();
+    if (a === 'noThanks') noThanks();
   };
 
   const resize = (): void => {
@@ -256,6 +326,30 @@ async function boot(): Promise<void> {
       },
     },
   );
+
+  // Bulle de la vendeuse insistante la plus proche (ou de celle qui retient Koffi).
+  const bubblePos = new THREE.Vector3();
+  const updateBubble = (): void => {
+    if (!running || paused) return hud.setBubble(0, 0, null);
+    const hold = obstacles.vendeuses.hold;
+    let best: { stall: number; d: number } | null = null;
+    for (const v of obstacles.vendeuses.list) {
+      const d = Math.hypot(v.x - player.x, v.z - player.z);
+      if (d < 7 && (!best || d < best.d) && (v.cooldown <= 0 || hold?.vendeuse === v)) best = { stall: v.stall, d };
+    }
+    if (hold) best = { stall: hold.vendeuse.stall, d: 0 };
+    if (!best) return hud.setBubble(0, 0, null);
+    const s = market.stalls[best.stall];
+    const [dx, dy] = DIRS[s.face];
+    bubblePos.set(cellCenter(s.x) - dx * 0.45, 2.05, cellCenter(s.y) - dy * 0.45).project(tpc.camera);
+    if (bubblePos.z > 1) return hud.setBubble(0, 0, null);
+    const x = (bubblePos.x * 0.5 + 0.5) * innerWidth;
+    const y = (-bubblePos.y * 0.5 + 0.5) * innerHeight;
+    const html = hold?.offer
+      ? `${iconSvg(hold.offer, 22)}<span>${ITEM_BY_ID[hold.offer].name} ? Prix d'ami : ${OFFER_PRICE} F !</span>`
+      : "<span>Viens voir, prix d'ami !</span>";
+    hud.setBubble(x, y, html, !!hold?.offer);
+  };
 
   const updateGuide = (): void => {
     const target = game.guideTarget(player.x, player.z);
@@ -289,10 +383,13 @@ async function boot(): Promise<void> {
       if (sprintLeft > 0) sprintLeft -= dt;
       if (sprintCool > 0) sprintCool -= dt;
       const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.opts.speed / 5);
-      stepPlayer(player, st.move, tpc.yaw, dt, market.cells, mul);
+      const fx = obstacles.update(dt, game.t, player, game.neededItems());
+      if (fx.frozen) player.vx = player.vz = 0;
+      stepPlayer(player, fx.frozen ? { x: 0, y: 0 } : st.move, tpc.yaw, dt, market.cells, mul * fx.speed, fx.grip);
       crowd.update(dt, player.x, player.z);
       if (crowd.pushOut(player)) resolveCircle(player, market.cells);
-      game.update(dt, player.x, player.z);
+      game.update(dt, player.x, player.z, fx.down);
+      if (!obstacles.vendeuses.hold) hud.showHold(false);
     },
     (alpha, frameDt) => {
       const live = running && !paused;
@@ -304,7 +401,7 @@ async function boot(): Promise<void> {
       lastHeading = player.heading;
       koffi.object.position.copy(pos);
       koffi.object.rotation.y = player.heading;
-      koffi.update(frameDt, live ? speed : 0, dh / Math.max(frameDt, 1e-3));
+      koffi.update(paused ? 0 : frameDt, live ? speed : 0, dh / Math.max(frameDt, 1e-3));
       tpc.update(frameDt, pos, player.heading, speed, input.takeCamDelta(), input.state.sinceCam, market.cells, input.state.move.x);
       if (shake > 0) {
         shake = Math.max(0, shake - frameDt);
@@ -313,6 +410,8 @@ async function boot(): Promise<void> {
       }
       view!.update(frameDt, tpc.camera.position, pos);
       people!.update(dt, pos);
+      hazards!.update(dt, pos);
+      updateBubble();
       if (live) {
         guideTimer -= dt;
         if (guideTimer <= 0) {

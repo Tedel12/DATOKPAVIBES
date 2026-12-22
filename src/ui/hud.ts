@@ -10,6 +10,9 @@ export class Hud {
   readonly sprintBtn: HTMLButtonElement;
   readonly noThanksBtn: HTMLButtonElement;
   readonly menuBtn: HTMLButtonElement;
+  readonly takeBtn: HTMLButtonElement;
+  private bubble: HTMLDivElement;
+  private bubbleKey = '';
   private sprintCool: HTMLDivElement;
   private shown = { money: -1, clock: '', stars: -1, combo: -1 };
 
@@ -25,9 +28,11 @@ export class Hud {
       <div class="combo"></div>
       <div class="btns">
         <button class="btn-round small menu" aria-label="Menu">${iconSvg('menu', 26)}</button>
+        <button class="btn-round take" aria-label="Prendre"></button>
         <button class="btn-round nothanks" aria-label="Non merci">${iconSvg('hand', 24)}<span>Non merci !</span></button>
         <button class="btn-round sprint" aria-label="Sprint"><div class="cool"></div>${iconSvg('bolt', 30)}</button>
-      </div>`;
+      </div>
+      <div class="bubble"></div>`;
     parent.appendChild(this.root);
     const q = <T extends Element>(s: string): T => this.root.querySelector(s) as T;
     this.money = q('.money');
@@ -37,6 +42,8 @@ export class Hud {
     this.sprintBtn = q('.sprint');
     this.noThanksBtn = q('.nothanks');
     this.menuBtn = q('.menu');
+    this.takeBtn = q('.take');
+    this.bubble = q('.bubble');
     this.sprintCool = q('.sprint .cool');
   }
 
@@ -79,7 +86,26 @@ export class Hud {
     }, delay);
   }
 
-  showNoThanks(on: boolean): void {
+  /** Vendeuse insistante : bouton « Non merci ! » et, s'il y a une offre, bouton « Prendre ». */
+  showHold(on: boolean, offer: { item: string; price: number } | null = null): void {
     this.noThanksBtn.style.display = on ? 'grid' : 'none';
+    this.takeBtn.style.display = on && offer ? 'grid' : 'none';
+    if (offer) this.takeBtn.innerHTML = `${iconSvg(offer.item, 26)}<span>Prendre<br>-${offer.price} F</span>`;
+  }
+
+  /** Bulle au-dessus d'une tête (coordonnées écran), ou null pour la cacher. */
+  setBubble(x: number, y: number, html: string | null, offer = false): void {
+    if (!html) {
+      this.bubble.style.display = 'none';
+      this.bubbleKey = '';
+      return;
+    }
+    if (html !== this.bubbleKey) {
+      this.bubbleKey = html;
+      this.bubble.innerHTML = html;
+      this.bubble.classList.toggle('offer', offer);
+    }
+    this.bubble.style.display = 'flex';
+    this.bubble.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
   }
 }

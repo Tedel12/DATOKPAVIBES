@@ -43,6 +43,12 @@ export interface Market {
   /** Cases d'allée couvertes d'une bâche à 3 m. */
   overhead: number[];
   start: { x: number; y: number };
+  /** Flaques (mètres) : centre et rayon. */
+  puddles: { x: number; z: number; r: number }[];
+  /** Étals des vendeuses insistantes. */
+  pushy: number[];
+  /** Trajets aller-retour des porteuses : paires de cases d'allée éloignées. */
+  porteuseRoutes: [number, number][];
   attempts: number;
 }
 
@@ -224,7 +230,42 @@ function tryGenerate(rng: Rng, seed: number): Market | null {
   const [dx, dy] = DIRS[e0.inward];
   const start = { x: e0.x + dx * 2, y: e0.y + dy * 2 };
 
-  return { seed, cells, lane, zone, stalls, stallAt, exits, arteries, overhead, start, attempts: 0 };
+  // 7. Flaques (plus nombreuses dans deux « coins humides »), vendeuses insistantes, porteuses.
+  const alleyCells: number[] = [];
+  for (let i = 0; i < N; i++) if (cells[i] === Cell.Alley) alleyCells.push(i);
+  const startIdx = idx(start.x, start.y);
+  const wet = [rng.pick(alleyCells), rng.pick(alleyCells)];
+  const puddles: Market['puddles'] = [];
+  for (let k = 0; k < 60 && puddles.length < 16; k++) {
+    const c = rng.pick(alleyCells);
+    const cx = c % GRID;
+    const cy = (c / GRID) | 0;
+    const nearWet = wet.some((w) => Math.abs((w % GRID) - cx) + Math.abs(((w / GRID) | 0) - cy) < 7);
+    if (!nearWet && !rng.chance(0.35)) continue;
+    if (Math.abs(cx - start.x) + Math.abs(cy - start.y) < 4) continue;
+    const x = (cx - GRID / 2 + 0.5) * 2 + (rng.next() - 0.5) * 0.8;
+    const z = (cy - GRID / 2 + 0.5) * 2 + (rng.next() - 0.5) * 0.8;
+    if (puddles.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
+    puddles.push({ x, z, r: 0.6 + rng.next() * 0.5 });
+  }
+  const pushy: number[] = [];
+  const fronts = rng.shuffle(stalls.map((_, k) => k).filter((k) => stalls[k].face >= 0 && stalls[k].items.length));
+  for (const k of fronts) {
+    if (pushy.length >= 8) break;
+    const s = stalls[k];
+    if (Math.abs(s.x - start.x) + Math.abs(s.y - start.y) < 6) continue;
+    if (pushy.some((j) => Math.abs(stalls[j].x - s.x) + Math.abs(stalls[j].y - s.y) < 8)) continue;
+    pushy.push(k);
+  }
+  const porteuseRoutes: [number, number][] = [];
+  for (let k = 0; k < 40 && porteuseRoutes.length < 6; k++) {
+    const a = rng.pick(alleyCells);
+    const b = rng.pick(alleyCells);
+    if (a === startIdx || Math.abs((a % GRID) - (b % GRID)) + Math.abs(((a / GRID) | 0) - ((b / GRID) | 0)) < 14) continue;
+    porteuseRoutes.push([a, b]);
+  }
+
+  return { seed, cells, lane, zone, stalls, stallAt, exits, arteries, overhead, start, puddles, pushy, porteuseRoutes, attempts: 0 };
 }
 
 /** Parcours en largeur : toutes les cases praticables sont-elles reliées ? */

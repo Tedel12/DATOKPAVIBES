@@ -58,3 +58,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .btn:disabled { opacity: .45; }
 .panel p { margin: 6px 0; font-weight: 700; opacity: .85; }
 @media (max-width: 620px) { .order { width: 112px; padding: 6px 7px; } .order .it { width: 24px; height: 24px; } .capsule { font-size: 14px; gap: 6px; } .minimap { width: 100px; height: 100px; } .orders { top: 58px; } }
+.bubble { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); background: #fff; border-radius: 16px; padding: 7px 12px; font-weight: 900; font-size: 14px; box-shadow: 0 4px 12px rgba(20,10,40,.3); white-space: nowrap; display: none; align-items: center; gap: 6px; }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.bubble.offer { border: 3px solid #ff922b; }
+.btn-round.take { background: #2f9e44; width: 96px; border-radius: 26px; display: none; font-size: 11px; gap: 0; }
+.btn-round.take svg { margin-bottom: -2px; }
+.btn-round.nothanks span, .btn-round.take span { display: block; line-height: 1.1; }

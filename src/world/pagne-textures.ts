@@ -83,6 +83,18 @@ export function makeGroundTexture(m: Market, size: number): THREE.CanvasTexture 
       ctx.stroke();
     }
   }
+  // Bordures rouge et blanc le long des artères : la voie des zems se voit de loin.
+  const dash = px * 0.8;
+  const w = Math.max(2, px * 0.14);
+  for (const a of m.arteries) {
+    for (const edge of [a.at, a.at + 3]) {
+      for (let t = px; t < size - px; t += dash) {
+        ctx.fillStyle = Math.floor(t / dash) % 2 ? '#e03131' : '#f8f9fa';
+        if (a.axis === 'x') ctx.fillRect(edge * px - w / 2, t, w, dash);
+        else ctx.fillRect(t, edge * px - w / 2, dash, w);
+      }
+    }
+  }
   grain(ctx, 26, rng);
   const t = toTexture(c, false);
   t.anisotropy = 8;

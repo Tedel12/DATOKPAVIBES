@@ -207,6 +207,21 @@ export class Game {
     return it.id;
   }
 
+  /** Achat auprès d'une vendeuse insistante : l'article est ramassé, mais coûte des pourboires. */
+  buyOffer(item: string, price: number): boolean {
+    if (this.bagCount() >= this.opts.capacity) return false;
+    const sorted = [...this.orders].sort((a, b) => (a.id === this.tracked ? -1 : b.id === this.tracked ? 1 : a.left - b.left));
+    for (const o of sorted)
+      for (const it of o.items)
+        if (!it.picked && it.id === item) {
+          it.picked = true;
+          this.score = Math.max(0, this.score - price);
+          this.events.emit('pickup', { item, stall: -1, order: o });
+          return true;
+        }
+    return false;
+  }
+
   resetCombo(): void {
     this.combo = 1;
   }

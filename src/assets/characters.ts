@@ -284,6 +284,8 @@ function sneakerMesh(): THREE.Group {
 export interface KoffiView {
   object: THREE.Group;
   setBagFill(n: number, capacity: number): void;
+  /** Réaction jouée une fois : chute puis relève (zem), bousculade (porteuse), ramassage. */
+  react(kind: 'down' | 'bump' | 'pick'): void;
   update(dt: number, speed: number, turnRate: number): void;
 }
 
@@ -366,7 +368,31 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   const idle = act('Idle');
   const walk = act('Walk');
   const run = act('Run');
+  // Réactions : jouées une fois, elles prennent le dessus sur la locomotion.
+  const once = (name: string): THREE.AnimationAction | null => {
+    const clip = bank.get(name);
+    if (!clip) return null;
+    const a = mixer.clipAction(clip);
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    return a;
+  };
+  const fall = once('Death');
+  const standUp = once('StandUp');
+  const hit = once('RecieveHit');
+  const pick = once('PickUp');
+  let reaction: { steps: [THREE.AnimationAction | null, number][]; t: number } | null = null;
+  let current: THREE.AnimationAction | null = null;
   let lean = 0;
+
+  const startReaction = (a: THREE.AnimationAction | null, dur: number): void => {
+    current?.fadeOut(0.15);
+    current = a;
+    if (a) {
+      a.reset().setEffectiveWeight(1).fadeIn(0.12).play();
+      a.timeScale = a.getClip().duration / dur;
+    }
+  };
 
   return {
     object: holder,
@@ -374,10 +400,33 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
       const s = 1 + (Math.min(n, capacity) / capacity) * 0.6;
       bagBody.scale.set(s, s, 1 + (s - 1) * 1.5);
     },
+    react(kind) {
+      const steps: [THREE.AnimationAction | null, number][] =
+        kind === 'down' ? [[fall, 1.1], [standUp, 0.9]] : kind === 'bump' ? [[hit, 0.8]] : [[pick, 0.6]];
+      reaction = { steps, t: steps[0][1] };
+      startReaction(steps[0][0], steps[0][1]);
+    },
     update(dt, speed, turnRate) {
-      const wIdle = Math.max(0, 1 - speed / 1.2);
-      const wRun = Math.min(1, Math.max(0, (speed - 2.2) / 1.6));
-      const wWalk = Math.max(0, 1 - wIdle - wRun);
+      let loco = 1;
+      if (reaction) {
+        reaction.t -= dt;
+        if (reaction.t <= 0) {
+          reaction.steps.shift();
+          if (reaction.steps.length) {
+            reaction.t = reaction.steps[0][1];
+            startReaction(reaction.steps[0][0], reaction.steps[0][1]);
+          } else {
+            current?.fadeOut(0.2);
+            current = null;
+            reaction = null;
+          }
+        }
+        // Le ramassage se mélange à la marche ; chute et bousculade la remplacent.
+        loco = reaction && current !== pick ? 0 : current === pick ? 0.4 : 1;
+      }
+      const wIdle = Math.max(0, 1 - speed / 1.2) * loco;
+      const wRun = Math.min(1, Math.max(0, (speed - 2.2) / 1.6)) * loco;
+      const wWalk = Math.max(0, loco - wIdle - wRun);
       idle?.setEffectiveWeight(wIdle);
       walk?.setEffectiveWeight(wWalk);
       run?.setEffectiveWeight(wRun);
@@ -419,6 +468,54 @@ export function createNpc(base: CharacterBase, bank: AnimationBank, look: Look):
       walk?.setEffectiveWeight(w);
       if (walk) walk.timeScale = Math.max(0.5, speed / 1.4);
       mixer.update(dt);
+    },
+  };
+}
+
+/** Porteuse : passante qui marche lentement avec une bassine sur la tête. */
+export interface PorteuseView extends NpcView {
+  setDropped(on: boolean): void;
+}
+
+export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: Look): PorteuseView {
+  const npc = createNpc(base, bank, look);
+  const holder = npc.object;
+  const model = holder.children[0];
+  holder.updateMatrixWorld(true);
+  const basin = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide });
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.14, 18, 1, true), metal);
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18).rotateX(-Math.PI / 2), metal);
+  bottom.position.y = -0.07;
+  basin.add(bowl, bottom);
+  // Oranges et tomates en tas.
+  const fruitColors = ['#f76707', '#fd7e14', '#e03131'];
+  const fruitGeo = new THREE.IcosahedronGeometry(0.075, 1);
+  for (let k = 0; k < 11; k++) {
+    const f = new THREE.Mesh(fruitGeo, new THREE.MeshStandardMaterial({ color: fruitColors[k % 3], roughness: 0.6 }));
+    const a = (k / 7) * Math.PI * 2;
+    const r = k < 7 ? 0.17 : 0.06;
+    f.position.set(Math.cos(a) * r, k < 7 ? 0.04 : 0.12, Math.sin(a) * r);
+    basin.add(f);
+  }
+  // Tortillon de tissu entre la tête et la bassine.
+  const pad = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: look.top, roughness: 0.9 }));
+  pad.position.y = -0.1;
+  basin.add(pad);
+  const head = findBone(model, 'Head');
+  const box = new THREE.Box3().setFromObject(model, true);
+  if (head) attach(head, basin, new THREE.Vector3(0, box.max.y + 0.08, 0), holder);
+  const fallen = basin.clone();
+  fallen.scale.setScalar(1);
+  fallen.rotation.set(1.4, 0, 0.3);
+  fallen.position.set(0.5, 0.15, 0.3);
+  fallen.visible = false;
+  holder.add(fallen);
+  return {
+    ...npc,
+    setDropped(on) {
+      basin.visible = !on;
+      fallen.visible = on;
     },
   };
 }

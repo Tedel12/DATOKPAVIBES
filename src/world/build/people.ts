@@ -19,18 +19,20 @@ interface Vendor {
 
 export interface PeopleView {
   group: THREE.Group;
+  /** Foule dense : des gens figés regroupés dans chaque zone. */
+  setDense(zones: { x: number; z: number; r: number }[]): void;
   update(dt: number, koffi: THREE.Vector3): void;
   dispose(): void;
 }
 
-export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBank, crowd: Crowd, looks: Look[]): PeopleView {
+export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBank, crowd: Crowd, looks: Look[], force: Set<number> = new Set()): PeopleView {
   const rng = mulberry32(m.seed ^ 0xface);
   const group = new THREE.Group();
 
   // ---------- Vendeuses : derrière la table d'un étal sur deux ----------
   const vendors: Vendor[] = [];
-  for (const s of m.stalls) {
-    if (s.face < 0 || !rng.chance(0.5)) continue;
+  for (const [k, s] of m.stalls.entries()) {
+    if (s.face < 0 || (!force.has(k) && !rng.chance(0.5))) continue;
     const [dx, dy] = DIRS[s.face];
     const rot = Math.atan2(dx, dy);
     vendors.push({
@@ -45,7 +47,7 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
   const mat = crowdMaterial();
   const meshes = bases.map((b, v) => {
     const geo = bakePose(b, idle, 0.3 + v * 0.37);
-    const count = vendors.filter((x) => x.variant === v).length || 1;
+    const count = vendors.filter((x) => x.variant === v).length + 40;
     const iSkin = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     const iTop = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     const iBottom = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -56,7 +58,7 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
     im.count = 0;
     im.frustumCulled = false;
     group.add(im);
-    return { im, iSkin, iTop, iBottom, list: vendors.filter((x) => x.variant === v) };
+    return { im, iSkin, iTop, iBottom, list: vendors.filter((x) => x.variant === v), extra: [] as Vendor[] };
   });
   const tmp = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -68,7 +70,8 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
   const cull = (k: THREE.Vector3): void => {
     for (const mm of meshes) {
       let n = 0;
-      for (const v of mm.list) {
+      for (const v of [...mm.list, ...mm.extra]) {
+        if (n >= mm.im.instanceMatrix.count) break;
         if (Math.hypot(v.x - k.x, v.z - k.z) > VISIBLE) continue;
         mm.im.setMatrixAt(n, tmp.compose(p.set(v.x, 0, v.z), q.setFromAxisAngle(up, v.rot), one));
         c.set(v.look.skin).toArray(mm.iSkin.array, n * 3);
@@ -91,6 +94,17 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
 
   return {
     group,
+    setDense(zones) {
+      for (const mm of meshes) mm.extra = [];
+      for (const z of zones)
+        for (let i = 0; i < 9; i++) {
+          const a = rng.next() * Math.PI * 2;
+          const r = (0.5 + rng.next() * 0.45) * z.r; // le centre reste praticable
+          const variant = rng.int(0, bases.length - 1);
+          meshes[variant].extra.push({ x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r, rot: rng.next() * Math.PI * 2, variant, look: randomLook(rng) });
+        }
+      cullTimer = 0;
+    },
     update(dt, k) {
       cullTimer -= dt;
       if (cullTimer <= 0) {
