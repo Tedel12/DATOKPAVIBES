@@ -35,7 +35,8 @@ export class Crowd {
     kx: number,
     kz: number,
   ) {
-    for (let i = 0; i < cells.length; i++) if (cells[i] === Cell.Alley) this.alleys.push(i);
+    // Les passants flânent dans les allées du marché et sur les trottoirs de la ville.
+    for (let i = 0; i < cells.length; i++) if (cells[i] === Cell.Alley || cells[i] === Cell.Sidewalk) this.alleys.push(i);
     for (let k = 0; k < count; k++) {
       const w: Walker = {
         x: 0,

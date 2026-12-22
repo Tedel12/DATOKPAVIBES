@@ -16,7 +16,7 @@ export interface DecorView {
 }
 
 /** Dégradé radial blanc → transparent, pour les halos et les taches de lumière. */
-function radialTexture(): THREE.CanvasTexture {
+export function radialTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const ctx = c.getContext('2d')!;
@@ -61,7 +61,7 @@ function treeGeometry(): THREE.BufferGeometry {
 }
 
 /** Billboards additifs instanciés (halos d'ampoules). */
-function haloMesh(tex: THREE.Texture, points: THREE.Vector3[], size: number, color: string): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
+export function haloMesh(tex: THREE.Texture, points: THREE.Vector3[], size: number, color: string): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
   const quad = new THREE.PlaneGeometry(1, 1);
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = quad.index;

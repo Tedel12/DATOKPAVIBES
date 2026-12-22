@@ -19,6 +19,7 @@ import { Game, DEFAULT_OPTIONS } from './game/state';
 import { evening, formatClock, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
+import { buildCity, type CityView } from './world/build/city';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
 import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
@@ -67,12 +68,13 @@ async function boot(): Promise<void> {
   const lights = new Lights(scene, q);
   sky.set('#5a78b8', '#ffb36b', lights.sunDir);
 
-  const [koffiGltf, kitGltf, steel, steelNormal, itemAtlas, ...peopleGltf] = await Promise.all([
+  const [koffiGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, ...peopleGltf] = await Promise.all([
     loadGltf('koffi'),
     loadGltf('kit'),
     loadTexture('steel-color', quality),
     loadTexture('steel-normal', quality, false),
     makeItemAtlas(),
+    loadTexture('plaster-color', quality),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadGltf(`p${i}`)),
   ]);
   const peopleBases: CharacterBase[] = peopleGltf.map((g) => prepareBase(g));
@@ -101,6 +103,7 @@ async function boot(): Promise<void> {
   let people: PeopleView | null = null;
   let hazards: HazardsView | null = null;
   let decor: DecorView | null = null;
+  let city: CityView | null = null;
   let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
@@ -141,9 +144,15 @@ async function boot(): Promise<void> {
       scene.remove(decor.group);
       decor.dispose();
     }
+    if (city) {
+      scene.remove(city.group);
+      city.dispose();
+    }
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
+    city = buildCity(market, kit, plaster, q);
+    scene.add(city.group);
     exits = await buildExits(market);
     scene.add(exits.group);
     decor = await buildDecor(market);
@@ -468,6 +477,7 @@ async function boot(): Promise<void> {
       people!.update(dt, pos);
       hazards!.update(dt, pos, lights.night);
       decor!.update(frameDt, lights.night, game.t >= 120);
+      city!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
       updateBubble();
       if (live) {

@@ -2,7 +2,7 @@
 // Motifs de pagne inventés (formes géométriques), aucun motif de marque existante.
 import * as THREE from 'three';
 import { mulberry32, type Rng } from '../core/rng';
-import { Cell, GRID, idx } from './grid';
+import { Cell, MARKET, MO, idx } from './grid';
 import type { Market } from './generator';
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -50,16 +50,16 @@ function blotches(ctx: CanvasRenderingContext2D, rng: Rng, n: number, colors: st
 export function makeGroundTexture(m: Market, size: number): THREE.CanvasTexture {
   const rng = mulberry32(m.seed ^ 0x5eed);
   const [c, ctx] = canvas(size);
-  const px = size / GRID;
+  const px = size / MARKET;
   const COLORS: Record<number, string> = {
     [Cell.Alley]: '#b07d55',
     [Cell.Stall]: '#8f6343',
     [Cell.Wall]: '#8d877f',
     [Cell.Exit]: '#9b958c',
   };
-  for (let y = 0; y < GRID; y++)
-    for (let x = 0; x < GRID; x++) {
-      const i = idx(x, y);
+  for (let y = 0; y < MARKET; y++)
+    for (let x = 0; x < MARKET; x++) {
+      const i = idx(MO + x, MO + y);
       ctx.fillStyle = m.lane[i] === 3 && m.cells[i] === Cell.Alley ? '#8c7560' : COLORS[m.cells[i]];
       ctx.fillRect(x * px, y * px, px + 1, px + 1);
     }
@@ -72,7 +72,7 @@ export function makeGroundTexture(m: Market, size: number): THREE.CanvasTexture 
   for (const a of m.arteries) {
     for (const off of [1.1, 1.9]) {
       ctx.beginPath();
-      const p = (a.at + off) * px;
+      const p = (a.at - MO + off) * px;
       if (a.axis === 'x') {
         ctx.moveTo(p, 0);
         for (let t = 0; t <= size; t += px) ctx.lineTo(p + (rng.next() - 0.5) * px * 0.15, t);
@@ -87,7 +87,7 @@ export function makeGroundTexture(m: Market, size: number): THREE.CanvasTexture 
   const dash = px * 0.8;
   const w = Math.max(2, px * 0.14);
   for (const a of m.arteries) {
-    for (const edge of [a.at, a.at + 3]) {
+    for (const edge of [a.at - MO, a.at - MO + 3]) {
       for (let t = px; t < size - px; t += dash) {
         ctx.fillStyle = Math.floor(t / dash) % 2 ? '#e03131' : '#f8f9fa';
         if (a.axis === 'x') ctx.fillRect(edge * px - w / 2, t, w, dash);

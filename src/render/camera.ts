@@ -6,9 +6,10 @@ import { Cell, GRID, idx, toCell } from '../world/grid';
 function blockHeight(cells: Uint8Array, x: number, z: number): number {
   const cx = toCell(x);
   const cz = toCell(z);
-  if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) return 7;
+  if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) return 14;
   const c = cells[idx(cx, cz)];
   if (c === Cell.Wall) return 7;
+  if (c === Cell.Building) return 14;
   if (c === Cell.Stall) return 2.75;
   return 0;
 }

@@ -1,9 +1,9 @@
 // Mini-carte ronde, orientée comme la caméra, dessinée en Canvas 2D depuis la grille.
 import { ZONES } from '../world/catalog';
 import type { Market } from '../world/generator';
-import { Cell, GRID, HALF, idx } from '../world/grid';
+import { Cell, GRID, HALF, MARKET, MO, idx } from '../world/grid';
 
-const PX = 6; // pixels par case dans l'image de fond
+const PX = 4; // pixels par case dans l'image de fond
 
 export class Minimap {
   private canvas: HTMLCanvasElement;
@@ -29,6 +29,9 @@ export class Minimap {
         if (cell === Cell.Stall) c.fillStyle = ZONES[m.zone[i]].color;
         else if (cell === Cell.Wall) c.fillStyle = '#4a3f3a';
         else if (cell === Cell.Exit) c.fillStyle = '#ffffff';
+        else if (cell === Cell.Road) c.fillStyle = '#3b3b44';
+        else if (cell === Cell.Sidewalk) c.fillStyle = '#c9c4bc';
+        else if (cell === Cell.Building) c.fillStyle = '#6d6470';
         else c.fillStyle = m.lane[i] === 3 ? '#9a8f86' : '#efe2cf';
         c.globalAlpha = cell === Cell.Stall ? 0.75 : 1;
         c.fillRect(x * PX, y * PX, PX, PX);
@@ -38,8 +41,8 @@ export class Minimap {
     c.strokeStyle = 'rgba(224,49,49,.55)';
     c.lineWidth = 2;
     for (const a of m.arteries) {
-      if (a.axis === 'x') c.strokeRect(a.at * PX, PX, 3 * PX, (GRID - 2) * PX);
-      else c.strokeRect(PX, a.at * PX, (GRID - 2) * PX, 3 * PX);
+      if (a.axis === 'x') c.strokeRect(a.at * PX, (MO + 2) * PX, 3 * PX, (MARKET - 4) * PX);
+      else c.strokeRect((MO + 2) * PX, a.at * PX, (MARKET - 4) * PX, 3 * PX);
     }
   }
 
@@ -56,7 +59,7 @@ export class Minimap {
     }
     const S = this.size;
     const ctx = this.ctx;
-    const scale = (S / 2 / 34) * (GRID * 2) / (GRID * PX); // ~34 m de rayon visible
+    const scale = (S / 2 / 40) * 2 / PX; // ~40 m de rayon visible
     const toMap = (wx: number, wz: number): [number, number] => [((wx + HALF) / 2) * PX, ((wz + HALF) / 2) * PX];
     const theta = -Math.PI / 2 - Math.atan2(Math.cos(yaw), Math.sin(yaw));
     ctx.setTransform(1, 0, 0, 1, 0, 0);

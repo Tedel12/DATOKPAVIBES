@@ -6,7 +6,7 @@ import { createPorteuse, randomLook, type AnimationBank, type CharacterBase, typ
 import { mulberry32 } from '../../core/rng';
 import type { Obstacles } from '../../game/obstacles';
 import { ZemSystem } from '../../entities/zem';
-import { HALF } from '../grid';
+import { MHALF } from '../grid';
 import { PUSHY_RADIUS } from '../../entities/vendeuse';
 
 const VISIBLE = 32;
@@ -98,7 +98,7 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
     group.add(m);
     return m;
   });
-  const arrowsPer = 20;
+  const arrowsPer = 27;
   const arrowGeo = arrowGeometry();
   const arrowMat = new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.85, depthWrite: false, fog: false });
   const arrows = new THREE.InstancedMesh(arrowGeo, arrowMat, o.zems.zems.length * arrowsPer);
@@ -144,7 +144,7 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
           // Flèches devant le zem, le long de toute la voie restante, qui clignotent.
           q.setFromAxisAngle(up, rot);
           for (let a = 0; a < arrowsPer; a++) {
-            const s = -z.dir * (HALF - 3) + z.dir * a * 4;
+            const s = -z.dir * (MHALF - 5) + z.dir * a * 4;
             if (z.state === 'ride' && (s - z.s) * z.dir < 2) continue;
             const x = z.artery.axis === 'x' ? z.lane : s;
             const zz = z.artery.axis === 'x' ? s : z.lane;

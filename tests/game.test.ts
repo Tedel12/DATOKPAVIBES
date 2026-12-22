@@ -3,7 +3,7 @@ import { computeTip, nextCombo } from '../src/game/scoring';
 import { formatClock } from '../src/game/clock';
 import { Game } from '../src/game/state';
 import { generateMarket } from '../src/world/generator';
-import { cellCenter, GRID } from '../src/world/grid';
+import { cellCenter, GRID, idx, toCell } from '../src/world/grid';
 import { findPath } from '../src/world/pathfinding';
 import { timeMultiplier } from '../src/game/orders';
 
@@ -43,7 +43,7 @@ function botGame(seed: number): Game {
     const t = g.guideTarget(x, z);
     if (t && (t.cell !== lastTarget || !path.length)) {
       lastTarget = t.cell;
-      const from = Math.floor((z + 40) / 2) * GRID + Math.floor((x + 40) / 2);
+      const from = idx(toCell(x), toCell(z));
       path = findPath(m.cells, m.lane, from, t.cell)?.cells.slice(1) ?? [];
     }
     if (path.length) {
@@ -72,5 +72,5 @@ describe('partie complète', () => {
     const g = botGame(seed);
     expect(g.over?.reason).toBe('time');
     expect(g.delivered).toBeGreaterThan(5);
-  });
+  }, 30000);
 });

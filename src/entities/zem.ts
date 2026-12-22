@@ -1,7 +1,7 @@
 // Zems (motos-taxis) : remontent une grande artère à 12 m/s, annoncés 1,5 s avant. Pas de Three.js.
 import type { Rng } from '../core/rng';
 import type { Artery } from '../world/generator';
-import { HALF, cellCenter } from '../world/grid';
+import { MHALF, cellCenter } from '../world/grid';
 
 export const ZEM_SPEED = 12;
 export const ZEM_WARN = 1.5;
@@ -18,7 +18,7 @@ export interface Zem {
   timer: number;
 }
 
-const START = HALF - 2.5;
+const START = MHALF - 4.5;
 
 export class ZemSystem {
   readonly zems: Zem[];

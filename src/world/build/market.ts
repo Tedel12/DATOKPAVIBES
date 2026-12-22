@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { mulberry32 } from '../../core/rng';
 import type { QualitySettings } from '../../core/quality';
 import { ZONES, type ZoneId } from '../catalog';
-import { CELL, Cell, DIRS, GRID, HALF, cellCenter, idx, toCell } from '../grid';
+import { CELL, Cell, DIRS, GRID, MARKET, MHALF, MO, cellCenter, idx, toCell } from '../grid';
 import type { Market } from '../generator';
 import { goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
 import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, SIGN_TEXTS } from '../pagne-textures';
@@ -68,25 +68,11 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   // ---------- Sol ----------
   const groundTex = own(makeGroundTexture(m, q.groundSize));
   const ground = new THREE.Mesh(
-    own(new THREE.PlaneGeometry(GRID * CELL, GRID * CELL).rotateX(-Math.PI / 2)),
+    own(new THREE.PlaneGeometry(MARKET * CELL, MARKET * CELL).rotateX(-Math.PI / 2)),
     own(new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95 })),
   );
   ground.receiveShadow = shadows;
   group.add(ground);
-  // Terrain autour du marché (rues, terre), simple.
-  const outer = new THREE.Mesh(
-    own(new THREE.RingGeometry(HALF * 1.2, 260, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2)),
-    own(new THREE.MeshLambertMaterial({ color: '#7d6a58' })),
-  );
-  outer.scale.setScalar(1);
-  outer.position.y = -0.02;
-  group.add(outer);
-  const apron = new THREE.Mesh(
-    own(new THREE.PlaneGeometry(HALF * 2 + 40, HALF * 2 + 40).rotateX(-Math.PI / 2)),
-    own(new THREE.MeshLambertMaterial({ color: '#857261' })),
-  );
-  apron.position.y = -0.03;
-  group.add(apron);
 
   // ---------- Étals ----------
   const wood = own(makeWoodTexture());
@@ -176,19 +162,21 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   // ---------- Façades autour du marché ----------
   const placements: { x: number; z: number; rot: number }[] = [];
   const exitCells = new Set(m.exits.flatMap((e) => e.cells));
-  for (let t = 0; t < GRID; t += 2) {
+  const A = MO;
+  const B = MO + MARKET - 1;
+  for (let t = MO; t < MO + MARKET; t += 2) {
     const blocked = (a: number, b: number): boolean => exitCells.has(a) || exitCells.has(b);
     const along = cellCenter(t) + CELL / 2;
-    if (!blocked(idx(t, 0), idx(t + 1, 0))) placements.push({ x: along, z: -HALF, rot: 0 });
-    if (!blocked(idx(t, GRID - 1), idx(t + 1, GRID - 1))) placements.push({ x: along, z: HALF, rot: Math.PI });
-    if (!blocked(idx(0, t), idx(0, t + 1))) placements.push({ x: -HALF, z: along, rot: Math.PI / 2 });
-    if (!blocked(idx(GRID - 1, t), idx(GRID - 1, t + 1))) placements.push({ x: HALF, z: along, rot: -Math.PI / 2 });
+    if (!blocked(idx(t, A), idx(t + 1, A))) placements.push({ x: along, z: -MHALF, rot: 0 });
+    if (!blocked(idx(t, B), idx(t + 1, B))) placements.push({ x: along, z: MHALF, rot: Math.PI });
+    if (!blocked(idx(A, t), idx(A, t + 1))) placements.push({ x: -MHALF, z: along, rot: Math.PI / 2 });
+    if (!blocked(idx(B, t), idx(B, t + 1))) placements.push({ x: MHALF, z: along, rot: -Math.PI / 2 });
   }
   const byType = new Map<string, { x: number; z: number; rot: number; s: number }[]>();
   for (const p of placements) {
     const type = rng.pick(FACADE_TYPES);
     if (!byType.has(type)) byType.set(type, []);
-    byType.get(type)!.push({ ...p, s: 4.5 + rng.next() * 0.6 });
+    byType.get(type)!.push({ ...p, s: 4.3 + rng.next() * 0.3 });
   }
   const signsGeo: THREE.BufferGeometry[] = [];
   for (const [type, list] of byType) {
@@ -197,7 +185,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     const im = new THREE.InstancedMesh(piece.geometry, piece.material, list.length);
     list.forEach((p, j) => {
       // Recul : la façade avant tombe au bord intérieur de la rangée de murs.
-      const back = -CELL + 0.47 * p.s;
+      const back = -2 * CELL + 0.47 * p.s;
       const nx = Math.sin(p.rot);
       const nz = Math.cos(p.rot);
       const px = p.x - nx * back;
@@ -213,7 +201,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
         const v0 = 1 - (Math.floor(k / 2) + 1) * 0.25;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.5, v0 + uv.getY(i) * 0.25);
         g.rotateY(p.rot);
-        g.translate(p.x + nx * (CELL + 0.06), 2.6 + rng.next() * 0.5, p.z + nz * (CELL + 0.06));
+        g.translate(p.x + nx * (2 * CELL + 0.06), 2.6 + rng.next() * 0.5, p.z + nz * (2 * CELL + 0.06));
         signsGeo.push(g);
       }
     });
@@ -232,31 +220,14 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   for (const type of far) {
     const piece = kit.get(type);
     if (!piece) continue;
-    const n = 5;
+    const n = 7;
     const im = new THREE.InstancedMesh(piece.geometry, piece.material, n);
     for (let j = 0; j < n; j++) {
       const a = rng.next() * Math.PI * 2;
-      const d = 75 + rng.next() * 45;
+      const d = 125 + rng.next() * 50;
       im.setMatrixAt(j, compose(Math.cos(a) * d, 0, Math.sin(a) * d, rng.next() * 6, 5 + rng.next() * 3));
       im.setColorAt(j, new THREE.Color('#b8b4c8'));
     }
-    group.add(im);
-  }
-
-  // Arbres près des sorties.
-  const tree = kit.get('tree-large');
-  if (tree) {
-    const pts: THREE.Matrix4[] = [];
-    for (const e of m.exits) {
-      const [dx, dy] = DIRS[e.inward];
-      for (const side of [-1, 1]) {
-        const ox = dy !== 0 ? side * 4.5 : 0;
-        const oz = dx !== 0 ? side * 4.5 : 0;
-        pts.push(compose(cellCenter(e.x) - dx * 5 + ox, 0, cellCenter(e.y) - dy * 5 + oz, rng.next() * 6, 7 + rng.next() * 2).clone());
-      }
-    }
-    const im = new THREE.InstancedMesh(tree.geometry, tree.material, pts.length);
-    pts.forEach((mm, j) => im.setMatrixAt(j, mm));
     group.add(im);
   }
 
@@ -270,7 +241,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   );
   const poles: THREE.Vector3[] = [];
   for (const a of m.arteries) {
-    for (let t = 3; t < GRID - 2; t += 5) {
+    for (let t = MO + 3; t < MO + MARKET - 2; t += 5) {
       // Sur le bord de l'artère, côté étals.
       const along = cellCenter(t);
       const edge = cellCenter(a.at) - CELL / 2 - 0.15;
@@ -304,13 +275,13 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
       sag(new THREE.Vector3(a.x + dx, 6.1, a.z + dz), new THREE.Vector3(b.x + dx, 6.1, b.z + dz), 0.5);
     }
   }
-  for (let k = 0; k < 14; k++) {
-    const t1 = -HALF + 6 + rng.next() * (HALF * 2 - 12);
+  for (let k = 0; k < 22; k++) {
+    const t1 = -MHALF + 6 + rng.next() * (MHALF * 2 - 12);
     const t2 = t1 + (rng.next() - 0.5) * 30;
     const h1 = 4.5 + rng.next() * 1.2;
     const h2 = 4.5 + rng.next() * 1.2;
-    if (k % 2) sag(new THREE.Vector3(-HALF + CELL, h1, t1), new THREE.Vector3(HALF - CELL, h2, t2), 1.6);
-    else sag(new THREE.Vector3(t1, h1, -HALF + CELL), new THREE.Vector3(t2, h2, HALF - CELL), 1.6);
+    if (k % 2) sag(new THREE.Vector3(-MHALF + 2 * CELL, h1, t1), new THREE.Vector3(MHALF - 2 * CELL, h2, t2), 1.6);
+    else sag(new THREE.Vector3(t1, h1, -MHALF + 2 * CELL), new THREE.Vector3(t2, h2, MHALF - 2 * CELL), 1.6);
   }
   const wires = new THREE.LineSegments(
     own(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3))),

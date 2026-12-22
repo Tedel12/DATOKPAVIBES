@@ -112,9 +112,9 @@ export class Game {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0 && this.t < GAME_LENGTH - 15) {
         const o = makeOrder(this.nextId++, this.rng, this.market, this.dc, koffiCell, evening(this.t), this.opts.capacity, this.opts.speed);
-        // Marge si Koffi est déjà occupé : une partie du temps restant des autres commandes.
+        // Marge si Koffi est déjà occupé : 85 % du temps restant des autres commandes (plafond 40 s).
         const busy = Math.max(0, ...this.orders.map((x) => x.left));
-        o.limit = o.left = Math.round(o.limit + Math.min(20, busy * 0.6));
+        o.limit = o.left = Math.round(o.limit + Math.min(40, busy * 0.85));
         this.orders.push(o);
         if (this.tracked === null || !this.orders.some((x) => x.id === this.tracked)) this.tracked = o.id;
         this.spawnIn = isRush(this.t) ? 1.5 : 4;
