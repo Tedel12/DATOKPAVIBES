@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import './ui/styles.css';
 import { Input } from './core/input';
 import { startLoop } from './core/loop';
-import { FpsMeter, settingsFor } from './core/quality';
+import { FpsMeter, guessQuality, lower, settingsFor, type Quality } from './core/quality';
 import { mulberry32, randomSeed } from './core/rng';
 import { loadSave, writeSave } from './core/save';
 import { loadGltf, loadTexture, loadedBytes } from './assets/loader';
@@ -44,6 +44,7 @@ import { Markers, makeItemAtlas } from './render/markers';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
 import { Dust } from './render/dust';
+import { Post } from './render/post';
 import { DebugPanel } from './ui/debug';
 import { iconSvg } from './ui/icons';
 import { Hud } from './ui/hud';
@@ -56,7 +57,10 @@ import { Cell } from './world/grid';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
 const save = loadSave();
-const quality = save.settings.quality === 'low' ? 'low' : 'high';
+const autoQuality = save.settings.quality === 'auto';
+const quality: Quality = autoQuality
+  ? guessQuality({ coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency || 4, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? 4, width: innerWidth })
+  : save.settings.quality === 'auto' ? 'high' : save.settings.quality;
 const q = settingsFor(quality);
 
 const loading = document.createElement('div');
@@ -70,6 +74,7 @@ const vibrate = (p: number | number[]): void => {
 
 async function boot(): Promise<void> {
   const renderer = createRenderer(canvas, q);
+  renderer.info.autoReset = false;
   const scene = new THREE.Scene();
   scene.environment = makeEnvironment(renderer);
   scene.environmentIntensity = 0.35;
@@ -100,10 +105,14 @@ async function boot(): Promise<void> {
   const pathLine = new PathLine();
   const confetti = new Confetti();
   scene.add(markers.group, pathLine.mesh, confetti.mesh);
-  const dust = new Dust(q.level === 'high' ? 600 : 220);
+  const dust = new Dust(q.rich ? 600 : 220);
   scene.add(dust.points);
 
   const tpc = new ThirdPersonCamera(innerWidth / innerHeight, 0);
+  const post = new Post(renderer, scene, tpc.camera, ui, q.post);
+  /** Niveau de qualité courant (peut baisser en cours de partie en mode auto). */
+  let level: Quality = q.level;
+  const autoMeter = new FpsMeter(32, 4);
   const input = new Input(canvas, ui);
   const hud = new Hud(ui);
   const cards = new OrderCards(hud.root);
@@ -222,13 +231,13 @@ async function boot(): Promise<void> {
     const heading = Math.atan2(dx, dy);
     player = createPlayer(cellCenter(market.start.x), cellCenter(market.start.y), heading);
     prev.set(player.x, player.z);
-    crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.level === 'high' ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
+    crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.rich ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
     people = buildPeople(market, peopleBases, bank, crowd, looks, new Set(market.pushy));
     scene.add(people.group);
-    obstacles = new Obstacles(market, vehicle === 'moto', q.level === 'high' ? 14 : 7);
+    obstacles = new Obstacles(market, vehicle === 'moto', q.rich ? 14 : 7);
     hazards = buildHazards(obstacles, peopleBases, bank, seed);
     scene.add(hazards.group);
-    traffic = buildTraffic(obstacles.traffic, peopleBases[3], bank, q.level === 'high' ? 3 : 1);
+    traffic = buildTraffic(obstacles.traffic, peopleBases[3], bank, q.rich ? 3 : 1);
     scene.add(traffic.group);
     bindObstacleEvents();
     hud.showHold(false);
@@ -407,6 +416,21 @@ async function boot(): Promise<void> {
     }
   });
 
+  /** Change le niveau en direct : densité de pixels, ombres, post-traitement (le reste au prochain lancement). */
+  const setLevel = (l: Quality): void => {
+    level = l;
+    const st = settingsFor(l);
+    applyQuality(renderer, st);
+    lights.sun.castShadow = st.shadows;
+    post.setEnabled(st.post);
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.needsUpdate = true;
+    });
+    resize();
+  };
+
   /** Sous 40 images/s pendant 5 s : on propose le mode léger (appliqué tout de suite, en partie). */
   const offerLight = (): void => {
     paused = true;
@@ -418,15 +442,7 @@ async function boot(): Promise<void> {
         '.light': () => {
           save.settings.quality = 'low';
           writeSave(save);
-          const low = settingsFor('low');
-          applyQuality(renderer, low);
-          lights.sun.castShadow = false;
-          scene.traverse((o) => {
-            const mesh = o as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.needsUpdate = true;
-          });
-          resize();
+          setLevel('low');
           hud.toast('Mode léger activé', 'small');
           paused = false;
         },
@@ -521,6 +537,7 @@ async function boot(): Promise<void> {
 
   const resize = (): void => {
     renderer.setSize(innerWidth, innerHeight, false);
+    post.setSize(innerWidth, innerHeight);
     tpc.camera.aspect = innerWidth / innerHeight;
     tpc.camera.updateProjectionMatrix();
   };
@@ -663,7 +680,9 @@ async function boot(): Promise<void> {
       const dense = obstacles.dense.some((d) => Math.hypot(pos.x - d.x, pos.z - d.z) < d.r + 4) ? 1 : 0.2 + evening(game.t) * 0.4;
       audio.update(frameDt, live, dense);
       if (live) audio.vendorCall(frameDt, nearestVendor());
-      renderer.render(scene, tpc.camera);
+      // Compteurs (appels de dessin, triangles) sur l'image entière, post-traitement compris.
+      renderer.info.reset();
+      post.render(lights.night);
 
       hud.update(game.score, formatClock(game.t), isRush(game.t), game.stars, game.combo, Math.max(0, sprintCool) / 5.5);
       cards.update(game.orders, game.trackedOrder()?.id ?? null);
@@ -683,12 +702,21 @@ async function boot(): Promise<void> {
         ex,
         movers,
       );
-      if (fps.tick(frameDt) && live && q.level === 'high') offerLight();
+      const slow = fps.tick(frameDt);
+      if (live && autoQuality) {
+        // Mode auto : sous 32 images/s pendant 4 s, on descend d'un cran sans rien demander.
+        if (autoMeter.tick(frameDt) && level !== 'low') {
+          const next = lower(level);
+          setLevel(next);
+          hud.toast(next === 'low' ? 'Qualité basse (fluidité)' : 'Qualité moyenne (fluidité)', 'small');
+          autoMeter.reset();
+        }
+      } else if (slow && live && level !== 'low') offerLight();
       debug.update(frameDt, renderer.info, {
         fps: fps.fps,
         poids: `${(loadedBytes() / 1024 / 1024).toFixed(2)} Mo`,
         graine: market.seed,
-        qualité: quality,
+        qualité: level + (autoQuality ? ' (auto)' : ''),
       });
     },
   );

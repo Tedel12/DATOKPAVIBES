@@ -7,7 +7,7 @@ export interface SaveData {
   wallet: number;
   owned: string[];
   vehicle: Vehicle;
-  settings: { sound: boolean; music: boolean; quality: 'high' | 'low' | 'auto'; guide: boolean };
+  settings: { sound: boolean; music: boolean; quality: 'high' | 'medium' | 'low' | 'auto'; guide: boolean };
   tutorialDone: boolean;
   games: number;
 }

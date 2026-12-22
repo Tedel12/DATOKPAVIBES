@@ -302,7 +302,7 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
 
   // Petits bâtiments de remplissage en crépi (cœur des pâtés de maisons).
   const fillGeo = new THREE.BoxGeometry(CELL, 1, CELL).translate(0, 0.5, 0);
-  const worn = weatherPlaster(plaster, q.level === 'high' ? 1024 : 512);
+  const worn = weatherPlaster(plaster, q.textureSize);
   const fillMat = new THREE.MeshStandardMaterial({ map: worn, roughness: 0.95 });
   const fill = new THREE.InstancedMesh(fillGeo, fillMat, Math.max(1, m.fillers.length));
   m.fillers.forEach((c, k) => {

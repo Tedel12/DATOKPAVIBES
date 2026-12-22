@@ -296,3 +296,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .tuto .dots i { width: 9px; height: 9px; border-radius: 50%; background: #dee2e6; }
 .tuto .dots i.on { background: var(--orange); }
 .tuto .skip { display: block; margin-top: 10px; font-weight: 800; font-size: 13px; color: var(--indigo); }
+
+/* Vignette légère sans post-traitement (qualités moyenne et basse) */
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(30,15,5,0.32) 100%); }

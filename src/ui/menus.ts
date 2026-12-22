@@ -136,7 +136,7 @@ export function showSettings(parent: HTMLElement, save: SaveData, changed: () =>
         ${toggle('music', 'Musique')}
         ${toggle('guide', 'Chemin au sol', 'Coupé : +10 % de pourboires')}
         <label class="set"><span>Qualité<small>Appliquée au prochain chargement</small></span>
-          <span class="seg3">${(['auto', 'high', 'low'] as const).map((v) => `<button data-q="${v}" class="${st.quality === v ? 'on' : ''}">${{ auto: 'Auto', high: 'Haute', low: 'Légère' }[v]}</button>`).join('')}</span></label>
+          <span class="seg3">${(['auto', 'high', 'medium', 'low'] as const).map((v) => `<button data-q="${v}" class="${st.quality === v ? 'on' : ''}">${{ auto: 'Auto', high: 'Haute', medium: 'Moyenne', low: 'Basse' }[v]}</button>`).join('')}</span></label>
       </div>
       <div class="row"><button class="btn alt guide">Revoir le guide</button><button class="btn close">OK</button></div>`;
     s.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) =>

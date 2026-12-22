@@ -53,7 +53,7 @@ export class Lights {
     scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffbe7a', 2.6);
     this.sun.castShadow = q.shadows;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     const c = this.sun.shadow.camera;
     c.left = c.bottom = -16;
     c.right = c.top = 16;

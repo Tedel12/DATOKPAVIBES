@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { QualitySettings } from '../core/quality';
 
 export function createRenderer(canvas: HTMLCanvasElement, q: QualitySettings): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: q.level === 'high', powerPreference: 'high-performance' });
+  const r = new THREE.WebGLRenderer({ canvas, antialias: q.level !== 'low', powerPreference: 'high-performance' });
   applyQuality(r, q);
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.05;

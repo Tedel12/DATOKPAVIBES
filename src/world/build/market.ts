@@ -152,7 +152,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   group.add(tarps);
 
   const steelMat = own(
-    new THREE.MeshStandardMaterial({ map: own(rustify(tex.steel, q.level === 'high' ? 1024 : 512)), normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.72, metalness: 0.3, side: THREE.DoubleSide, vertexColors: true }),
+    new THREE.MeshStandardMaterial({ map: own(rustify(tex.steel, q.textureSize)), normalMap: q.level !== 'low' ? tex.steelNormal : null, roughness: 0.72, metalness: 0.3, side: THREE.DoubleSide, vertexColors: true }),
   );
   const steel = new THREE.InstancedMesh(roofGeo, steelMat, steelIdx.length);
   steelIdx.forEach((k, j) => {
