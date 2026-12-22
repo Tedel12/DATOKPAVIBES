@@ -1,7 +1,7 @@
 // Rendu des obstacles : flaques, cercles des vendeuses insistantes, zems et leurs flèches d'alerte,
 // porteuses. Lit l'état des obstacles, ne le modifie pas.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { zemGeometry } from '../../render/vehicles';
 import { createPorteuse, randomLook, type AnimationBank, type CharacterBase, type PorteuseView } from '../../assets/characters';
 import { mulberry32 } from '../../core/rng';
 import type { Obstacles } from '../../game/obstacles';
@@ -10,42 +10,6 @@ import { HALF } from '../grid';
 import { PUSHY_RADIUS } from '../../entities/vendeuse';
 
 const VISIBLE = 32;
-
-function colored(g: THREE.BufferGeometry, c: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const geo = g.index ? g.toNonIndexed() : g;
-  const col = new THREE.Color(c);
-  const n = geo.getAttribute('position').count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  geo.deleteAttribute('uv');
-  return geo;
-}
-
-/** Zem : moto + conducteur en chemise jaune (tenue des zémidjans), construit en code. Avant = +z. */
-function zemGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const wheel = (z: number): void => {
-    parts.push(colored(new THREE.TorusGeometry(0.27, 0.08, 8, 16).rotateY(Math.PI / 2).translate(0, 0.33, z), '#1a1a1a'));
-    parts.push(colored(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 8).rotateZ(Math.PI / 2).translate(0, 0.33, z), '#adb5bd'));
-  };
-  wheel(0.62);
-  wheel(-0.6);
-  parts.push(colored(new THREE.BoxGeometry(0.28, 0.3, 0.9).translate(0, 0.62, 0), '#c92a2a'));
-  parts.push(colored(new THREE.BoxGeometry(0.3, 0.12, 0.7).translate(0, 0.83, -0.2), '#212529'));
-  parts.push(colored(new THREE.BoxGeometry(0.22, 0.4, 0.2).translate(0, 0.82, 0.55), '#c92a2a'));
-  parts.push(colored(new THREE.BoxGeometry(0.75, 0.04, 0.04).translate(0, 1.05, 0.55), '#343a40'));
-  parts.push(colored(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10).rotateX(Math.PI / 2).translate(0, 0.9, 0.67), '#fff3bf'));
-  // Conducteur.
-  parts.push(colored(new THREE.BoxGeometry(0.2, 0.18, 0.5).translate(-0.17, 0.95, -0.05), '#2b2f6b'));
-  parts.push(colored(new THREE.BoxGeometry(0.2, 0.18, 0.5).translate(0.17, 0.95, -0.05), '#2b2f6b'));
-  parts.push(colored(new THREE.BoxGeometry(0.46, 0.62, 0.3).translate(0, 1.35, -0.2), '#fcc419'));
-  parts.push(colored(new THREE.BoxGeometry(0.12, 0.45, 0.12).rotateX(-0.9).translate(-0.25, 1.32, 0.12), '#fcc419'));
-  parts.push(colored(new THREE.BoxGeometry(0.12, 0.45, 0.12).rotateX(-0.9).translate(0.25, 1.32, 0.12), '#fcc419'));
-  parts.push(colored(new THREE.SphereGeometry(0.15, 12, 8).translate(0, 1.82, -0.15), '#5c3a24'));
-  parts.push(colored(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.8).translate(0, 1.85, -0.16), '#2f9e44'));
-  return mergeGeometries(parts)!;
-}
 
 function arrowGeometry(): THREE.BufferGeometry {
   const s = new THREE.Shape();
