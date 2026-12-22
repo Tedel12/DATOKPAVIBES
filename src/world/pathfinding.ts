@@ -103,3 +103,32 @@ export function findPath(
   path.reverse();
   return { cells: path, length: g[to] * CELL };
 }
+
+/**
+ * Champ de distances (mètres) depuis une case vers toutes les autres (Dijkstra 8 directions).
+ * Sert aux chronos des commandes et au choix de l'étal le plus proche.
+ */
+export function distanceField(cells: Uint8Array, lane: Uint8Array, from: number, opts: PathOptions = {}): Float32Array {
+  const dist = new Float32Array(GRID * GRID).fill(Infinity);
+  const ok = (i: number): boolean => isWalkableCell(cells[i]) && !(opts.noRuelles && lane[i] === 1);
+  const open = new Heap();
+  dist[from] = 0;
+  open.push(from, 0);
+  while (open.size) {
+    const i = open.pop();
+    const x = i % GRID, y = (i / GRID) | 0;
+    for (const [dx, dy, cost] of STEPS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inside(nx, ny)) continue;
+      const j = idx(nx, ny);
+      if (!ok(j)) continue;
+      if (dx && dy && (!ok(idx(x + dx, y)) || !ok(idx(x, y + dy)))) continue;
+      const nd = dist[i] + cost * CELL;
+      if (nd < dist[j]) {
+        dist[j] = nd;
+        open.push(j, nd);
+      }
+    }
+  }
+  return dist;
+}
