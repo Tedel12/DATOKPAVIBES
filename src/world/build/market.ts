@@ -6,7 +6,7 @@ import type { QualitySettings } from '../../core/quality';
 import { ZONES, type ZoneId } from '../catalog';
 import { CELL, Cell, DIRS, GRID, MARKET, MHALF, MO, cellCenter, idx, toCell } from '../grid';
 import type { Market } from '../generator';
-import { goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
+import { clutterGeometries, goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
 import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, rustify, SIGN_TEXTS } from '../pagne-textures';
 
 export interface MarketTextures {
@@ -36,6 +36,13 @@ function compose(x: number, y: number, z: number, rotY: number, s = 1): THREE.Ma
   tmpS.set(s, s, s);
   tmpP.set(x, y, z);
   return tmpM.compose(tmpP, tmpQ, tmpS);
+}
+
+const tmpE = new THREE.Euler();
+/** Comme compose, avec échelle par axe et inclinaisons (étals de travers, toits affaissés). */
+function composeVar(x: number, y: number, z: number, rotY: number, sx: number, sy: number, sz: number, tiltX = 0, tiltZ = 0): THREE.Matrix4 {
+  tmpQ.setFromEuler(tmpE.set(tiltX, rotY, tiltZ, 'YXZ'));
+  return tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(sx, sy, sz));
 }
 
 /** Rotation Y pour que la face +z regarde la direction DIRS[d]. */
@@ -108,12 +115,22 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   const tarpIdx: number[] = [];
   const steelIdx: number[] = [];
   const rot: number[] = [];
+  // Chaque étal a sa taille, sa hauteur et son petit défaut d'aplomb.
+  const vary = stalls.map(() => ({ sx: 0.9 + rng.next() * 0.16, sy: 0.9 + rng.next() * 0.2, sz: 0.94 + rng.next() * 0.1, tz: (rng.next() - 0.5) * 0.05, roofX: (rng.next() - 0.5) * 0.1, roofZ: (rng.next() - 0.5) * 0.08 }));
+  const stallM = (k: number, roof = false): THREE.Matrix4 => {
+    const s = stalls[k];
+    const v = vary[k];
+    return composeVar(cellCenter(s.x), 0, cellCenter(s.y), rot[k], v.sx, v.sy, v.sz, roof ? v.roofX : 0, v.tz + (roof ? v.roofZ : 0));
+  };
+  // Un étal sur dix s'abrite sous un parasol plutôt qu'un toit.
+  const parasolIdx: number[] = [];
   stalls.forEach((s, k) => {
     const r = s.face >= 0 ? faceRot(s.face) : rng.int(0, 3) * (Math.PI / 2);
     rot.push(r);
-    frame.setMatrixAt(k, compose(cellCenter(s.x), 0, cellCenter(s.y), r));
+    frame.setMatrixAt(k, stallM(k));
     frame.setColorAt(k, new THREE.Color().setHSL(0.08, 0.2, 0.75 + rng.next() * 0.25));
-    (s.face >= 0 && rng.chance(0.78) ? tarpIdx : steelIdx).push(k);
+    if (s.face >= 0 && rng.chance(0.1)) parasolIdx.push(k);
+    else (s.face >= 0 && rng.chance(0.78) ? tarpIdx : steelIdx).push(k);
   });
   jitterUv(frame, rng);
   own(frame.geometry);
@@ -121,10 +138,10 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   frame.receiveShadow = shadows;
   group.add(frame);
 
-  const tarps = new THREE.InstancedMesh(roofGeo, own(new THREE.MeshStandardMaterial({ map: tarpTex, roughness: 0.85, side: THREE.DoubleSide, vertexColors: true })), tarpIdx.length);
+  const tarps = new THREE.InstancedMesh(roofGeo, own(new THREE.MeshStandardMaterial({ map: tarpTex, roughness: 0.85, side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.5 })), tarpIdx.length);
   tarpIdx.forEach((k, j) => {
     const s = stalls[k];
-    tarps.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
+    tarps.setMatrixAt(j, stallM(k, true));
     const zc = new THREE.Color(ZONES.find((z) => z.id === s.zone)!.color);
     const c = rng.chance(0.75) ? zc : new THREE.Color(rng.pick(TARP_COLORS));
     tarps.setColorAt(j, c.offsetHSL(0, 0, (rng.next() - 0.5) * 0.08));
@@ -139,8 +156,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   );
   const steel = new THREE.InstancedMesh(roofGeo, steelMat, steelIdx.length);
   steelIdx.forEach((k, j) => {
-    const s = stalls[k];
-    steel.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
+    steel.setMatrixAt(j, stallM(k, true));
     steel.setColorAt(j, new THREE.Color().setHSL(0.07, 0.35, 0.55 + rng.next() * 0.3));
   });
   jitterUv(steel, rng);
@@ -155,9 +171,66 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     const list = stalls.map((s, k) => [s, k] as const).filter(([s]) => (kind === 'reserve' ? s.face < 0 : s.face >= 0 && s.zone === kind));
     if (!list.length) continue;
     const goods = new THREE.InstancedMesh(own(goodsGeometry(kind, 1)), goodsMat, list.length);
-    list.forEach(([s, k], j) => goods.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k])));
+    list.forEach(([, k], j) => goods.setMatrixAt(j, stallM(k)));
     goods.castShadow = shadows;
     group.add(goods);
+  }
+
+  // ---------- Parasols ----------
+  const parasolPiece = kit.get('parasol-a') ?? kit.get('parasol-b');
+  if (parasolPiece && parasolIdx.length) {
+    parasolPiece.geometry.computeBoundingBox();
+    const bb = parasolPiece.geometry.boundingBox!;
+    const ps = 2.5 / Math.max(0.01, bb.max.x - bb.min.x);
+    const hs = 2.6 / Math.max(0.01, bb.max.y - bb.min.y);
+    const im = new THREE.InstancedMesh(parasolPiece.geometry, parasolPiece.material, parasolIdx.length);
+    parasolIdx.forEach((k, j) => {
+      const s = stalls[k];
+      im.setMatrixAt(j, composeVar(cellCenter(s.x), 0, cellCenter(s.y), rot[k] + rng.next(), ps, hs, ps, (rng.next() - 0.5) * 0.12, (rng.next() - 0.5) * 0.12));
+      im.setColorAt(j, new THREE.Color(rng.pick(TARP_COLORS)));
+    });
+    im.castShadow = shadows;
+    group.add(im);
+  }
+
+  // ---------- Cartons, bassines, sacs, bidons (sous les tables, sur les réserves, au pied des murs) ----------
+  {
+    const geos = clutterGeometries();
+    const palette: Record<keyof typeof geos, string[]> = {
+      carton: ['#b08355', '#9c7148', '#c49a6c'],
+      bassine: ['#1c7ed6', '#e03131', '#2f9e44', '#f08c00', '#adb5bd', '#7048e8'],
+      sac: ['#e9dcc0', '#f1f3f5', '#d8c3a5', '#5c940d'],
+      bidon: ['#fcc419', '#1971c2', '#e8590c', '#2b8a3e'],
+    };
+    const spots: Record<keyof typeof geos, { x: number; z: number; r: number; y: number; s: number }[]> = { carton: [], bassine: [], sac: [], bidon: [] };
+    const kinds = Object.keys(geos) as (keyof typeof geos)[];
+    stalls.forEach((s, k) => {
+      const cx = cellCenter(s.x);
+      const cz = cellCenter(s.y);
+      const c = Math.cos(rot[k]);
+      const sn = Math.sin(rot[k]);
+      const local = (lx: number, lz: number): [number, number] => [cx + lx * c + lz * sn, cz - lx * sn + lz * c];
+      const n = s.face < 0 ? 3 : rng.int(0, 2);
+      for (let q = 0; q < n; q++) {
+        const kind = s.face < 0 ? rng.pick(['carton', 'carton', 'sac'] as const) : rng.pick(kinds);
+        const [x, z] = s.face < 0 ? local((rng.next() - 0.5) * 1.4, (rng.next() - 0.5) * 1.2) : local((rng.next() - 0.5) * 1.4, 0.1 + rng.next() * 0.5);
+        spots[kind].push({ x, z, r: rng.next() * 6, y: 0, s: 0.85 + rng.next() * 0.3 });
+        // Cartons empilés sur les réserves.
+        if (kind === 'carton' && s.face < 0 && rng.chance(0.5)) spots.carton.push({ x, z, r: rng.next() * 6, y: 0.38, s: 0.8 + rng.next() * 0.2 });
+      }
+    });
+    for (const kind of kinds) {
+      const list = spots[kind];
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(own(geos[kind]), own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'bassine' || kind === 'bidon' ? 0.45 : 0.9, side: kind === 'bassine' ? THREE.DoubleSide : THREE.FrontSide })), list.length);
+      list.forEach((p, j) => {
+        im.setMatrixAt(j, compose(p.x, p.y, p.z, p.r, p.s));
+        im.setColorAt(j, new THREE.Color(rng.pick(palette[kind])));
+      });
+      im.castShadow = shadows && kind !== 'bassine';
+      im.receiveShadow = shadows;
+      group.add(im);
+    }
   }
 
   // ---------- Bâches au-dessus des allées (s'effacent devant la caméra) ----------

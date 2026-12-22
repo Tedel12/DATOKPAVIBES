@@ -8,6 +8,7 @@ import type { Market } from '../generator';
 import { CELL, Cell, DIRS, GRID, cellCenter, idx, inside } from '../grid';
 import type { Piece } from '../kit';
 import { haloMesh, radialTexture } from './decor';
+import { weatherPlaster } from '../pagne-textures';
 
 const VISIBLE = 85;
 const CITY_TYPES = ['building-a', 'building-b', 'building-c', 'building-d', 'building-e', 'building-f', 'building-g', 'building-h', 'building-i', 'building-j'];
@@ -301,7 +302,8 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
 
   // Petits bâtiments de remplissage en crépi (cœur des pâtés de maisons).
   const fillGeo = new THREE.BoxGeometry(CELL, 1, CELL).translate(0, 0.5, 0);
-  const fillMat = new THREE.MeshStandardMaterial({ map: plaster, roughness: 0.95 });
+  const worn = weatherPlaster(plaster, q.level === 'high' ? 1024 : 512);
+  const fillMat = new THREE.MeshStandardMaterial({ map: worn, roughness: 0.95 });
   const fill = new THREE.InstancedMesh(fillGeo, fillMat, Math.max(1, m.fillers.length));
   m.fillers.forEach((c, k) => {
     const h = 3 + rng.next() * 5;
@@ -310,7 +312,7 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
   });
   fill.count = m.fillers.length;
   group.add(fill);
-  own.push(fillGeo, fillMat);
+  own.push(fillGeo, fillMat, worn);
 
   // ---------- Portes des clientes ----------
   const doorParts: THREE.BufferGeometry[] = [];

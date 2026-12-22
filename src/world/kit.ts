@@ -106,12 +106,37 @@ export function stallFrameGeometry(): THREE.BufferGeometry {
   return bakeAO(merge(parts));
 }
 
-/** Toit en pente (bâche ou tôle), avec bavolet à l'avant. */
+/** Toit en pente (bâche ou tôle) qui s'affaisse au milieu, avec bavolet ondulé à l'avant. */
 export function stallRoofGeometry(): THREE.BufferGeometry {
   const slope = Math.atan2(0.35, 2.1);
-  const top = box(2.2, 0.03, 2.25, 0, 2.47, 0, slope);
-  const valance = box(2.2, 0.22, 0.02, 0, 2.2, 1.12);
+  const top = new THREE.PlaneGeometry(2.2, 2.25, 8, 8).rotateX(-Math.PI / 2);
+  const p = top.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / 1.1;
+    const v = p.getZ(i) / 1.125;
+    p.setY(i, -0.13 * (1 - u * u) * (1 - v * v));
+  }
+  top.rotateX(slope);
+  top.translate(0, 2.47, 0);
+  top.computeVertexNormals();
+  const valance = new THREE.PlaneGeometry(2.2, 0.24, 12, 1);
+  const vp = valance.getAttribute('position');
+  for (let i = 0; i < vp.count; i++) if (vp.getY(i) < 0) vp.setY(i, vp.getY(i) - Math.abs(Math.sin(vp.getX(i) * 4.5)) * 0.06);
+  valance.translate(0, 2.2, 1.12);
   return bakeAO(merge([top, valance]), 0.6);
+}
+
+/** Accessoires au sol (cartons, bassines, sacs, bidons), un par type pour l'instancing. */
+export function clutterGeometries(): Record<'carton' | 'bassine' | 'sac' | 'bidon', THREE.BufferGeometry> {
+  const carton = merge([box(0.5, 0.38, 0.4, 0, 0.19, 0), box(0.52, 0.02, 0.2, 0, 0.39, 0.1, 0.25)]);
+  const bassine = merge([new THREE.CylinderGeometry(0.34, 0.25, 0.16, 16, 1, true).translate(0, 0.08, 0), new THREE.CircleGeometry(0.25, 16).rotateX(-Math.PI / 2).translate(0, 0.005, 0), new THREE.TorusGeometry(0.34, 0.015, 4, 16).rotateX(Math.PI / 2).translate(0, 0.16, 0)]);
+  const sacBody = new THREE.SphereGeometry(0.26, 10, 8).scale(1, 1.25, 0.75).translate(0, 0.3, 0);
+  const sp = sacBody.getAttribute('position');
+  for (let i = 0; i < sp.count; i++) if (sp.getY(i) < 0.12) sp.setY(i, 0.12 - (0.12 - sp.getY(i)) * 0.4);
+  sacBody.computeVertexNormals();
+  const sac = merge([sacBody, new THREE.CylinderGeometry(0.06, 0.1, 0.1, 8).translate(0, 0.66, 0)]);
+  const bidon = merge([box(0.28, 0.4, 0.2, 0, 0.2, 0), new THREE.CylinderGeometry(0.035, 0.035, 0.06, 8).translate(0.08, 0.43, 0), box(0.04, 0.08, 0.12, -0.06, 0.44, 0)]);
+  return { carton: bakeAO(carton, 0.5), bassine: bakeAO(bassine, 0.4), sac: bakeAO(sac, 0.5), bidon: bakeAO(bidon, 0.4) };
 }
 
 /** Marchandises posées sur l'étal, par zone (couleurs dans les sommets). */

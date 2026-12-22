@@ -245,6 +245,68 @@ export function makeTarpTexture(): THREE.CanvasTexture {
   }
   ctx.setLineDash([]);
   grain(ctx, 16, rng);
+  // Accroc : trou déchiqueté transparent (alphaTest), qui tombe ailleurs sur chaque étal.
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  const cx = 110;
+  const cy = 420;
+  for (let a = 0; a <= Math.PI * 2 + 0.01; a += Math.PI / 9) {
+    const r = 26 + rng.next() * 22;
+    ctx.lineTo(cx + Math.cos(a) * r * 1.4, cy + Math.sin(a) * r * 0.7);
+  }
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  return toTexture(c);
+}
+
+/** Crépi abîmé : la vraie texture de crépi, avec salissures, fissures et briques à nu. */
+export function weatherPlaster(src: THREE.Texture, size = 512): THREE.Texture {
+  const img = src.image as CanvasImageSource | undefined;
+  if (!img) return src.clone();
+  const rng = mulberry32(73);
+  const [c, ctx] = canvas(size);
+  ctx.drawImage(img, 0, 0, size, size);
+  // Salissures qui montent du sol et coulures sous les fenêtres.
+  const g = ctx.createLinearGradient(0, size, 0, size * 0.6);
+  g.addColorStop(0, 'rgba(70,50,35,0.45)');
+  g.addColorStop(1, 'rgba(70,50,35,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  blotches(ctx, rng, 50, ['#5e5246', '#8d7f6c', '#3f3a33'], size * 0.02, size * 0.1, 0.18);
+  // Crépi tombé : briques de terre cuite à nu.
+  for (let k = 0; k < 4; k++) {
+    const x = rng.next() * size * 0.8;
+    const y = rng.next() * size * 0.8;
+    const w = size * (0.08 + rng.next() * 0.1);
+    const h = size * (0.05 + rng.next() * 0.07);
+    ctx.fillStyle = '#9a5a3a';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(220,200,180,0.6)';
+    ctx.lineWidth = 2;
+    for (let r = 0; r < h; r += 10) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + r);
+      ctx.lineTo(x + w, y + r);
+      ctx.stroke();
+      for (let q = (r / 10) % 2 ? 0 : 12; q < w; q += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x + q, y + r);
+        ctx.lineTo(x + q, y + r + 10);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.strokeStyle = 'rgba(40,30,22,0.55)';
+  ctx.lineWidth = 1.5;
+  for (let k = 0; k < 12; k++) {
+    let x = rng.next() * size;
+    let y = rng.next() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let q = 0; q < 6; q++) ctx.lineTo((x += (rng.next() - 0.5) * 30), (y += 8 + rng.next() * 16));
+    ctx.stroke();
+  }
+  grain(ctx, 14, rng);
   return toTexture(c);
 }
 
