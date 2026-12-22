@@ -9,7 +9,7 @@ export function createRenderer(canvas: HTMLCanvasElement, q: QualitySettings): T
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.05;
   r.outputColorSpace = THREE.SRGBColorSpace;
-  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.shadowMap.type = THREE.PCFShadowMap; // PCFSoft retiré de Three.js r18x : PCF + rayon (voir lights.ts)
   return r;
 }
 

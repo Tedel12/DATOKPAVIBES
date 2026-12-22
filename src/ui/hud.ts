@@ -12,6 +12,8 @@ export class Hud {
   readonly menuBtn: HTMLButtonElement;
   readonly takeBtn: HTMLButtonElement;
   readonly talkBtn: HTMLButtonElement;
+  private objective: HTMLDivElement;
+  private objectiveKey = '';
   private bubble: HTMLDivElement;
   private bubbleKey = '';
   private cash: HTMLElement;
@@ -30,6 +32,7 @@ export class Hud {
         <span class="stars"></span>
       </div>
       <div class="combo"></div>
+      <div class="objective"></div>
       <div class="btns">
         <button class="btn-round small menu" aria-label="Menu">${iconSvg('menu', 26)}</button>
         <button class="btn-round take" aria-label="Prendre"></button>
@@ -50,8 +53,17 @@ export class Hud {
     this.menuBtn = q('.menu');
     this.takeBtn = q('.take');
     this.talkBtn = q('.talk');
+    this.objective = q('.objective');
     this.bubble = q('.bubble');
     this.sprintCool = q('.sprint .cool');
+  }
+
+  /** Bandeau d'objectif sous les cartes de commande. */
+  setObjective(html: string): void {
+    if (html === this.objectiveKey) return;
+    this.objectiveKey = html;
+    this.objective.innerHTML = html;
+    this.objective.style.display = html ? 'flex' : 'none';
   }
 
   /** Bouton « Parler » visible quand quelqu'un est assez près. */

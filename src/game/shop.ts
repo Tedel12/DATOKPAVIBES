@@ -14,7 +14,7 @@ export const SHOP: readonly ShopItem[] = [
   { id: 'baskets', name: 'Baskets neuves', price: 3000, desc: '+12 % de vitesse', icon: 'chaussures' },
   { id: 'grand-sac', name: 'Grand sac', price: 5000, desc: 'Capacité 4 → 6 articles', icon: 'sacmain' },
   { id: 'lampe', name: 'Lampe frontale', price: 6000, desc: 'On voit plus loin la nuit', icon: 'ampoules' },
-  { id: 'telephone', name: 'Téléphone neuf', price: 8000, desc: '3 commandes actives au lieu de 2', icon: 'phone' },
+  { id: 'telephone', name: 'Téléphone neuf', price: 8000, desc: '4 commandes par tournée au lieu de 3', icon: 'phone' },
   { id: 'velo', name: 'Vélo', price: 15000, desc: '+40 % de vitesse, interdit dans les ruelles', icon: 'velo' },
   { id: 'moto', name: 'Moto', price: 40000, desc: '+80 % de vitesse, interdite dans les ruelles, chutes plus longues', icon: 'zem' },
 ];
@@ -42,7 +42,7 @@ export function optionsFor(save: SaveData): GameOptions {
   return {
     ...DEFAULT_OPTIONS,
     capacity: has('grand-sac') ? 6 : 4,
-    maxActive: has('telephone') ? 3 : 2,
+    maxActive: has('telephone') ? 4 : 3,
     speed: DEFAULT_OPTIONS.speed * (has('baskets') ? 1.12 : 1) * VEHICLE_SPEED[vehicle],
     noRuelles: vehicle !== 'pied',
     noGuide: !save.settings.guide,

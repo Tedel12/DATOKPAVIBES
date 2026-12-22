@@ -299,3 +299,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 
 /* Vignette légère sans post-traitement (qualités moyenne et basse) */
 .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(30,15,5,0.32) 100%); }
+
+/* Bandeau d'objectif */
+.objective { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 8px; background: rgba(43,47,107,.92); color: #fff; border-radius: 18px; padding: 7px 14px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(20,10,40,.35); white-space: nowrap; pointer-events: none; }
+.objective b { color: #ffd43b; }
+.objective small { opacity: .75; font-size: 12px; }
+.objective .obj-time { background: #2f9e44; border-radius: 10px; padding: 2px 8px; font-variant-numeric: tabular-nums; }
+.objective .obj-time.hurry { background: #e03131; animation: pulse .4s infinite alternate; }
+.order.waiting { opacity: .6; }
+@media (max-width: 620px) { .objective { top: 150px; font-size: 13px; } }

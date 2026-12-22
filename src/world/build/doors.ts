@@ -67,7 +67,7 @@ export function buildDoors(m: Market, bases: CharacterBase[], bank: AnimationBan
         c.npc.object.rotation.y = close ? toK : Math.atan2(-dx, -dy);
         c.npc.update(dt, 0);
       }
-      const o = orders.find((x) => x.id === tracked) ?? orders[0];
+      const o = tracked === null ? undefined : orders.find((x) => x.id === tracked);
       beam.visible = ring.visible = !!o;
       if (o) {
         const p = doorPoint(m, o.door);

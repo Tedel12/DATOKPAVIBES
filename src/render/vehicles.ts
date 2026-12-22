@@ -190,10 +190,10 @@ export function carMaterial(night: { value: number }): THREE.MeshStandardMateria
       .replace('#include <common>', '#include <common>\nattribute float aTint;\nattribute float aGlow;\nvarying float vGlow;')
       .replace(
         '#include <color_vertex>',
-        `vColor = vec3(1.0);
-        vColor *= color;
+        `#include <color_vertex>
+        // La teinte d'instance ne s'applique qu'à la carrosserie (aTint = 1).
         #ifdef USE_INSTANCING_COLOR
-          vColor *= mix(vec3(1.0), instanceColor.xyz, aTint);
+          vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, aTint);
         #endif
         vGlow = aGlow;`,
       );

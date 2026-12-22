@@ -61,6 +61,7 @@ export class Lights {
     c.far = 80;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 2.5; // ombres douces
     scene.add(this.sun, this.sun.target);
     this.glow = new THREE.SpotLight('#ffc978', 0, 16, Math.PI / 2.2, 0.8, 1.4);
     scene.add(this.glow, this.glow.target);

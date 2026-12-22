@@ -57,6 +57,14 @@ export function doorCell(m: Market, door: number): number {
   return idx(d.x, d.y);
 }
 
+/** Cases juste devant chaque portail, côté ville : on y est sorti du marché. */
+export function exitCells(m: Market): number[] {
+  return m.exits.map((e) => {
+    const [dx, dy] = DIRS[e.inward];
+    return idx(e.x - dx, e.y - dy);
+  });
+}
+
 /** Point (m) où attend la cliente : sur le trottoir, contre sa porte. */
 export function doorPoint(m: Market, door: number): { x: number; z: number } {
   const d = m.doors[door];

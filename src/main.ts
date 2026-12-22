@@ -254,8 +254,28 @@ async function boot(): Promise<void> {
   const bindGameEvents = (): void => {
     game.events.on('order', (o) => {
       vibrate([60, 60, 60]);
-      if (!o.phone) audio.play('phone');
-      hud.toast(o.phone ? `Commande acceptée : ${o.address}` : `Nouvelle commande : ${o.client}, ${o.address}`, 'small');
+      hud.toast(`Commande de ${o.client} acceptée`, 'small');
+      guideTimer = 0;
+    });
+    game.events.on('ready', () => {
+      audio.play('combo', 0, 0.7);
+      hud.toast('Tout est acheté ! Sors du marché pour livrer');
+      guideTimer = 0;
+    });
+    game.events.on('notReady', (items) => {
+      hud.toast(`Il manque encore : ${items.map((i) => ITEM_BY_ID[i].name).join(', ')}`, 'bad');
+    });
+    game.events.on('tour', (list) => {
+      audio.play('deliver', 0, 0.6);
+      hud.toast(`Tournée : ${list.length} livraison${list.length > 1 ? 's' : ''} !`);
+      guideTimer = 0;
+    });
+    game.events.on('leg', (o) => {
+      hud.toast(`Direction : ${o.address}`, 'small', 500);
+      guideTimer = 0;
+    });
+    game.events.on('tourDone', ({ delivered, failed }) => {
+      hud.toast(failed ? `Tournée finie : ${delivered} livrée${delivered > 1 ? 's' : ''}, ${failed} ratée${failed > 1 ? 's' : ''}` : 'Tournée réussie ! Retourne au marché', failed ? 'bad' : undefined);
       guideTimer = 0;
     });
     game.events.on('phone', (o) => {
@@ -593,8 +613,26 @@ async function boot(): Promise<void> {
     return vendorDist;
   };
 
+  let guideTargetCache: ReturnType<Game['guideTarget']> = null;
+  /** Bandeau d'objectif : ce que Koffi doit faire maintenant. */
+  const objective = (): string => {
+    if (!running) return '';
+    if (game.phase === 'deliver') {
+      const o = game.orders[0];
+      if (!o) return '';
+      const left = Math.max(0, Math.ceil(o.left));
+      return `${iconSvg('house', 20)}<span>Livraison : <b>${o.client}</b>, ${o.address}</span><span class="obj-time ${left < 10 ? 'hurry' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>${game.orders.length > 1 ? `<small>+${game.orders.length - 1} après</small>` : ''}`;
+    }
+    if (game.offer) return `${iconSvg('phone', 20)}<span>Le téléphone sonne ! Accepte (Y) ou refuse (N)</span>`;
+    if (!game.orders.length) return `${iconSvg('phone', 20)}<span>Attends l'appel d'une cliente…</span>`;
+    if (game.allReady) return `${iconSvg('check', 20)}<span>Tout est prêt : <b>sors du marché</b> pour livrer ${game.orders.length} commande${game.orders.length > 1 ? 's' : ''}</span>`;
+    const need = [...game.neededItems()];
+    return `${iconSvg('shop', 20)}<span>Achète :</span>${need.map((i) => iconSvg(i, 22)).join('')}<small>pas de chrono au marché</small>`;
+  };
+
   const updateGuide = (): void => {
     const target = game.guideTarget(player.x, player.z);
+    guideTargetCache = target;
     if (!target || (!save.settings.guide && wayShown <= 0)) {
       pathLine.hide();
     } else {
@@ -602,7 +640,7 @@ async function boot(): Promise<void> {
       const path = findPath(market.cells, market.lane, from, target.cell, { noRuelles: game.opts.noRuelles });
       if (path) {
         const pts = [{ x: player.x, z: player.z }, ...path.cells.slice(1).map((c) => ({ x: cellCenter(c % GRID), z: cellCenter(Math.floor(c / GRID)) }))];
-        pathLine.set(pts, target.kind === 'door' ? '#7bff9a' : '#ffb347');
+        pathLine.set(pts, target.kind === 'stall' ? '#ffb347' : '#7bff9a');
       }
     }
     const marked = game.markedStalls(player.x, player.z).map(({ stall, item }) => {
@@ -672,7 +710,8 @@ async function boot(): Promise<void> {
       pathLine.update(dt);
       confetti.update(frameDt);
       exits!.update(frameDt);
-      doors!.update(frameDt, game.orders, game.trackedOrder()?.id ?? null, pos);
+      doors!.update(frameDt, game.orders, game.phase === 'deliver' ? (game.orders[0]?.id ?? null) : null, pos);
+      hud.setObjective(objective());
       if (game.offer) phone.update(game.offerLeft / 10);
       hud.setCash(game.cash);
       lights.follow(pos, player.heading);
@@ -685,14 +724,15 @@ async function boot(): Promise<void> {
       post.render(lights.night);
 
       hud.update(game.score, formatClock(game.t), isRush(game.t), game.stars, game.combo, Math.max(0, sprintCool) / 5.5);
-      cards.update(game.orders, game.trackedOrder()?.id ?? null);
+      cards.update(game.orders, game.trackedOrder()?.id ?? null, game.phase);
       const zems = obstacles.zems.zems.filter((z) => z.state !== 'idle').map((z) => ({ ...ZemSystem.pos(z), riding: z.state === 'ride' }));
       if (live) zemAlert.update(tpc.camera, zems, player);
       else zemAlert.hide();
       const movers: { x: number; z: number; kind: 'zem' | 'car' }[] = zems.map((z) => ({ x: z.x, z: z.z, kind: 'zem' as const }));
       for (const c of obstacles.traffic.cars) movers.push({ x: c.x, z: c.z, kind: 'car' });
       const tracked = game.trackedOrder();
-      const ex = tracked ? doorPoint(market, tracked.door) : null;
+      const gt = guideTargetCache;
+      const ex = game.phase === 'deliver' && tracked ? doorPoint(market, tracked.door) : gt?.kind === 'exit' ? { x: cellCenter(gt.cell % GRID), z: cellCenter(Math.floor(gt.cell / GRID)) } : null;
       minimap.draw(
         player.x,
         player.z,

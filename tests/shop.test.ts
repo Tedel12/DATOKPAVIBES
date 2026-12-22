@@ -21,7 +21,7 @@ describe('boutique', () => {
     expect(o.speed).toBeCloseTo(7);
     expect(o.noRuelles).toBe(true);
     expect(o.capacity).toBe(6);
-    expect(o.maxActive).toBe(3);
+    expect(o.maxActive).toBe(4);
     expect(vehicles(s)).toEqual(['pied', 'velo']);
     // Véhicule choisi mais pas acheté : à pied.
     s.vehicle = 'moto';

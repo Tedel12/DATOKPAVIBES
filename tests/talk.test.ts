@@ -19,7 +19,10 @@ describe('marchandage', () => {
   it('acheter moins cher fait gagner la différence à la livraison', () => {
     const m = generateMarket(42);
     const g = new Game(m);
-    for (let i = 0; i < 60 && !g.orders.length; i++) g.update(1 / 30, 1e3, 1e3);
+    for (let i = 0; i < 600 && !g.orders.length; i++) {
+      g.update(1 / 30, 1e3, 1e3);
+      if (g.offer) g.acceptOffer();
+    }
     const o = g.orders[0];
     const item = o.items[0].id;
     const stall = m.stalls.findIndex((s) => s.items.includes(item));

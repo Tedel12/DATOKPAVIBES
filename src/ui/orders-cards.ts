@@ -1,5 +1,6 @@
 // Cartes de commande : cliente, articles (cochés au ramassage), adresse, avance, barre de chrono.
 import type { Order } from '../game/orders';
+import type { Phase } from '../game/state';
 import { iconSvg } from './icons';
 
 export class OrderCards {
@@ -13,7 +14,8 @@ export class OrderCards {
     parent.appendChild(this.root);
   }
 
-  update(orders: Order[], tracked: number | null): void {
+  /** En préparation, pas de chrono ; en tournée, seule la livraison en cours a son chrono. */
+  update(orders: Order[], tracked: number | null, phase: Phase): void {
     for (const [id, c] of this.cards)
       if (!orders.some((o) => o.id === id)) {
         c.el.remove();
@@ -22,7 +24,7 @@ export class OrderCards {
     for (const o of orders) {
       let c = this.cards.get(o.id);
       const ready = o.items.every((i) => i.picked);
-      const key = o.items.map((i) => (i.picked ? 1 : 0)).join('');
+      const key = o.items.map((i) => (i.picked ? 1 : 0)).join('') + phase + (orders[0] === o ? 'f' : '');
       if (!c) {
         const el = document.createElement('div');
         el.className = 'order';
@@ -45,6 +47,10 @@ export class OrderCards {
       }
       c.el.classList.toggle('tracked', o.id === tracked);
       c.el.classList.toggle('ready', ready);
+      const timed = phase === 'deliver' && orders[0] === o;
+      c.el.classList.toggle('waiting', phase === 'deliver' && !timed);
+      (c.bar.parentElement as HTMLElement).style.visibility = timed ? 'visible' : 'hidden';
+      if (!timed) continue;
       const r = Math.max(0, o.left / o.limit);
       c.bar.style.width = `${r * 100}%`;
       c.bar.style.background = `hsl(${Math.round(r * 120)}, 75%, 45%)`;
