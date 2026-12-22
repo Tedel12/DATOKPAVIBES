@@ -74,6 +74,13 @@ for (const [id, file] of Object.entries(CHARACTERS)) {
       for (const c of a.listChannels()) c.dispose();
       for (const s of a.listSamplers()) s.dispose();
       a.dispose();
+    } else {
+      // Pistes d'échelle inutiles (constantes) : retirées, le jeu règle lui-même les proportions.
+      for (const c of a.listChannels()) {
+        if (c.getTargetPath() !== 'scale') continue;
+        c.getSampler()?.dispose();
+        c.dispose();
+      }
     }
   }
   // Les gens du marché sont simplifiés (~2 000 triangles), Koffi reste détaillé.

@@ -88,12 +88,26 @@ export function prepareBase(gltf: GLTF): CharacterBase {
   merged = mergeVertices(merged, 1e-4);
   merged.computeVertexNormals();
   const first = skinned[0];
-  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
+  const mesh = new THREE.SkinnedMesh(merged, skinnedMaterial());
   mesh.name = 'Body';
   mesh.bind(first.skeleton, first.bindMatrix);
   first.parent!.add(mesh);
   for (const m of skinned) m.removeFromParent();
   return { scene };
+}
+
+/** Matériau des personnages : peau légèrement satinée, tissus mats. */
+function skinnedMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vKind;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vKind > 0.5 && vKind < 1.5) roughnessFactor = 0.52;');
+  };
+  return mat;
 }
 
 /** Écrit les couleurs d'un look dans un attribut color (selon aKind). */
@@ -137,6 +151,7 @@ export function instantiate(base: CharacterBase, look: Look, castShadow = true):
     m.frustumCulled = false;
     body = m;
   });
+  applyProportions(model);
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model, true);
   const h = box.max.y - box.min.y;
@@ -197,12 +212,20 @@ export function crowdMaterial(): THREE.MeshStandardMaterial {
   return mat;
 }
 
+/** Cherche un os. Three.js retire les points des noms (« Foot.L » devient « FootL »). */
 function findBone(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
+  const alt = THREE.PropertyBinding.sanitizeNodeName(name);
   let found: THREE.Object3D | undefined;
   root.traverse((o) => {
-    if (!found && (o as THREE.Bone).isBone && o.name === name) found = o;
+    if (!found && (o as THREE.Bone).isBone && (o.name === name || o.name === alt)) found = o;
   });
   return found;
+}
+
+/** Proportions plus réalistes que la base « figurine » : tête et poings réduits. */
+const PROPORTIONS: Record<string, number> = { Head: 0.82, 'Fist.L': 0.82, 'Fist.R': 0.82 };
+function applyProportions(model: THREE.Object3D): void {
+  for (const [name, s] of Object.entries(PROPORTIONS)) findBone(model, name)?.scale.setScalar(s);
 }
 
 /** Attache un objet à un os, posé à une position monde et orienté comme le personnage. */
