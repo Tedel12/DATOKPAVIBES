@@ -7,6 +7,7 @@ Vite + TypeScript strict + Three.js (WebGL 2), Vitest, Howler.js (audio), vite-p
 Assets : `.glb` meshopt, textures WebP (KTX-Software absent ; KTX2 à brancher si `toktx` est installé). Chaîne : `npm run assets` → `scripts/build-assets.mjs` lit `assets-src/` et écrit `public/assets/`. Aucun asset chargé sans passer par ce script. Claude ne télécharge rien.
 
 ## Règles de code
+- Pas d'emojis dans le code : icônes SVG dans `src/ui/icons.ts`.
 - La logique de jeu (`src/world/` hors `build/`, `src/game/`, `src/core/rng.ts`) **ne dépend pas de Three.js** : testable avec Vitest. Les modules 3D lisent l'état et l'affichent.
 - Boucle à pas fixe 60 Hz séparée du rendu. Code commenté en français. Petits commits.
 
