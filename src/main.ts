@@ -43,6 +43,7 @@ import { Sky } from './render/sky';
 import { Markers, makeItemAtlas } from './render/markers';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
+import { Dust } from './render/dust';
 import { DebugPanel } from './ui/debug';
 import { iconSvg } from './ui/icons';
 import { Hud } from './ui/hud';
@@ -99,6 +100,8 @@ async function boot(): Promise<void> {
   const pathLine = new PathLine();
   const confetti = new Confetti();
   scene.add(markers.group, pathLine.mesh, confetti.mesh);
+  const dust = new Dust(q.level === 'high' ? 600 : 220);
+  scene.add(dust.points);
 
   const tpc = new ThirdPersonCamera(innerWidth / innerHeight, 0);
   const input = new Input(canvas, ui);
@@ -638,6 +641,7 @@ async function boot(): Promise<void> {
       city!.update(frameDt, pos, lights.night);
       traffic!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
+      dust.update(performance.now() / 1000, pos, lights.sun.color, lights.night);
       updateBubble();
       hud.showTalk(live && !!talk.target && !dialog.visible && !obstacles.vendeuses.hold);
       if (live) {
