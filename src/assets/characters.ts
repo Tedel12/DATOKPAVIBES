@@ -1,116 +1,74 @@
-// Personnages : base humanoïde Quaternius (CC0), un seul squelette, animations partagées.
-// Au chargement, les morceaux d'un personnage (peau, haut, bas…) sont fusionnés en un seul maillage
-// à couleurs par sommet : 1 draw call par personnage, ombrage lissé.
+// Personnages Microsoft Rocketbox (MIT) : un maillage texturé par avatar (atlas 2x2), squelette « Bip01 »
+// commun, animations partagées (anims.glb). La variété vient du shader : teinte des vêtements tournée,
+// vêtements clairs teints, pagne à motifs sur le bas du corps, accessoires (foulard, casquette, bassine),
+// taille légèrement variée. La peau est repérée par sa couleur (brun chaud) et n'est jamais recolorée.
 import * as THREE from 'three';
 import { BIKE_POSE, MOTO_POSE, bicycleGeometry, zemGeometry, type RiderPose } from '../render/vehicles';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Rng } from '../core/rng';
 
 export const CHARACTER_HEIGHT = 1.75;
 
-/** Rôle d'un morceau de vêtement : 0 garde sa couleur, 1 peau, 2 haut, 3 bas, 4 cheveux. */
-const KIND: Record<string, number> = {
-  Skin: 1,
-  Shirt: 2,
-  Clothes: 2,
-  Vest: 2,
-  Hat: 2,
-  Pants: 3,
-  DarkClothes: 3,
-  Band: 3,
-  Hair: 4,
-};
+export type Sex = 'm' | 'f';
+export type Accessory = 'none' | 'foulard' | 'casquette' | 'bassine';
 
+/** Apparence d'un personnage, appliquée dans le shader. */
 export interface Look {
-  skin: string;
+  /** Couleur de teinture des vêtements clairs (et du foulard). */
   top: string;
+  /** Couleur de base du pagne (bas du corps). */
   bottom: string;
-  hair: string;
+  /** Rotation de teinte des vêtements colorés (radians). */
+  hue: number;
+  /** Force de la teinture des vêtements clairs (0 à 1). */
+  tint: number;
+  /** Pagne à motifs sur le bas du corps. */
+  pagne: boolean;
+  /** Échelle de taille (0,93 à 1,06). */
+  scale: number;
+  acc: Accessory;
 }
 
-export const KOFFI_LOOK: Look = { skin: '#6e4028', top: '#ff6a00', bottom: '#2f3e6e', hair: '#140d0a' };
+/** Koffi : maillot rayé dont le blanc devient orange vif (silhouette la plus vive). */
+export const KOFFI_LOOK: Look = { top: '#ff6a00', bottom: '#2f3e6e', hue: 0, tint: 1, pagne: false, scale: 1, acc: 'none' };
+export const POLICE_LOOK: Look = { top: '#ffffff', bottom: '#1f2a44', hue: 0, tint: 0, pagne: false, scale: 1.02, acc: 'none' };
 
-const SKINS = ['#3d2416', '#4a2c1a', '#5c3a24', '#6b4329', '#7a4a2e', '#8d5a3b'];
 /** Couleurs de pagne saturées pour la foule. */
-const PAGNE = ['#e03131', '#f08c00', '#fcc419', '#2f9e44', '#1c7ed6', '#7048e8', '#d6336c', '#0ca678', '#9c36b5', '#e8590c', '#ffffff', '#ffd8a8'];
-const DARK = ['#2b2f6b', '#343a40', '#5c3d1e', '#1d4d3a', '#4a1d3a'];
+const PAGNE = ['#e03131', '#f08c00', '#fcc419', '#2f9e44', '#1c7ed6', '#7048e8', '#d6336c', '#0ca678', '#9c36b5', '#e8590c', '#ffd8a8', '#15aabf'];
 
-export function randomLook(rng: Rng): Look {
+export function randomLook(rng: Rng, sex: Sex = 'f'): Look {
+  const r = rng.next();
+  const acc: Accessory = sex === 'f' ? (r < 0.45 ? 'foulard' : r < 0.55 ? 'casquette' : 'none') : r < 0.3 ? 'casquette' : 'none';
   return {
-    skin: rng.pick(SKINS),
     top: rng.pick(PAGNE),
-    bottom: rng.chance(0.55) ? rng.pick(PAGNE) : rng.pick(DARK),
-    hair: '#140d0a',
+    bottom: rng.pick(PAGNE),
+    hue: rng.next() * Math.PI * 2,
+    tint: 0.4 + rng.next() * 0.6,
+    pagne: sex === 'f' ? rng.chance(0.75) : rng.chance(0.12),
+    scale: (sex === 'f' ? 0.94 : 0.97) + rng.next() * 0.09,
+    acc,
   };
 }
 
-/** Base prête à cloner : un seul SkinnedMesh avec attributs color et aKind. */
+/** Base prête à cloner : la scène de l'avatar (un SkinnedMesh), son sexe et sa hauteur au repos. */
 export interface CharacterBase {
   scene: THREE.Object3D;
-}
-
-/** pagne : motifs de pagne sur les vêtements (faux pour Koffi, t-shirt orange uni). */
-export function prepareBase(gltf: GLTF, pagne = true): CharacterBase {
-  const scene = gltf.scene;
-  const skinned: THREE.SkinnedMesh[] = [];
-  scene.traverse((o) => {
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh);
-  });
-  if (!skinned.length) return { scene };
-  const parts = skinned.map((m) => {
-    const g = m.geometry.clone();
-    const mat = m.material as THREE.MeshStandardMaterial;
-    const n = g.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    const kind = new Float32Array(n).fill(KIND[mat.name] ?? 0);
-    const c = mat.color.clone();
-    for (let i = 0; i < n; i++) c.toArray(col, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
-    for (const name of Object.keys(g.attributes))
-      if (!['position', 'skinIndex', 'skinWeight', 'color', 'aKind'].includes(name)) g.deleteAttribute(name);
-    // Poids de peau en flottants pour une fusion homogène.
-    const sw = g.getAttribute('skinWeight');
-    if (sw.normalized || !(sw.array instanceof Float32Array)) {
-      const f = new Float32Array(sw.count * 4);
-      for (let i = 0; i < sw.count; i++) for (let k = 0; k < 4; k++) f[i * 4 + k] = sw.getComponent(i, k);
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4));
-    }
-    const si = g.getAttribute('skinIndex');
-    if (!(si.array instanceof Uint16Array)) {
-      const u = new Uint16Array(si.count * 4);
-      for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) u[i * 4 + k] = si.getComponent(i, k);
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(u, 4));
-    }
-    return g.index ? g : (g.setIndex([...Array(n).keys()]), g);
-  });
-  let merged = mergeGeometries(parts)!;
-  merged = mergeVertices(merged, 1e-4);
-  merged.computeVertexNormals();
-  merged.computeBoundingBox();
-  const bb = merged.boundingBox!;
-  const toMeters = CHARACTER_HEIGHT / Math.max(1e-6, bb.max.y - bb.min.y);
-  const first = skinned[0];
-  const mesh = new THREE.SkinnedMesh(merged, skinnedMaterial(pagne, toMeters));
-  mesh.name = 'Body';
-  mesh.bind(first.skeleton, first.bindMatrix);
-  first.parent!.add(mesh);
-  for (const m of skinned) m.removeFromParent();
-  return { scene };
+  id: string;
+  sex: Sex;
+  /** Hauteur et bas du modèle au repos (unités du monde), pour le remettre à l'échelle. */
+  height: number;
+  minY: number;
 }
 
 /**
- * Motifs de pagne dessinés dans le shader (aucune texture) : ronds, losanges, vagues ou carreaux,
- * dans la couleur du vêtement et sa complémentaire. Style choisi d'après la couleur de base,
- * donc stable pour une personne. p : position de repos en mètres.
+ * Motifs de pagne dessinés dans le shader : ronds, losanges, vagues ou carreaux, dans la couleur
+ * du pagne et sa complémentaire. p : position de repos en mètres.
  */
 const PAGNE_GLSL = `
 vec3 pagneMotif(vec3 p, vec3 base) {
   float h = fract(dot(base, vec3(7.13, 3.71, 5.37)) * 3.17);
-  if (h > 0.82 || dot(base, vec3(0.3, 0.59, 0.11)) < 0.02) return base;
-  float style = floor(h * 4.0 / 0.82);
+  float style = floor(h * 4.0);
   vec3 b2 = mix(vec3(1.0) - base * 0.9, vec3(1.0, 0.8, 0.15), 0.35);
   vec2 q = vec2(p.x + p.z * 0.7, p.y) * 9.0;
   vec2 f = fract(q) - 0.5;
@@ -122,91 +80,189 @@ vec3 pagneMotif(vec3 p, vec3 base) {
   else { m = min(1.0, step(abs(f.x), 0.13) + step(abs(f.y), 0.13)); }
   vec3 c = mix(base, b2, m);
   return mix(c, base * 0.22, ring);
+}
+vec3 hueRotate(vec3 c, float a) {
+  const vec3 k = vec3(0.57735);
+  float ca = cos(a);
+  return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
 }`;
 
-/** Matériau des personnages : peau légèrement satinée, tissus mats, pagnes à motifs (sauf Koffi). */
-function skinnedMaterial(pagne: boolean, toMeters: number): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+/**
+ * Recoloration des vêtements. vZone : 0 tête (jamais touchée), 1 haut du corps, 2 bas du corps.
+ * vLook = (rotation de teinte, teinture des clairs, pagne oui/non).
+ */
+const RECOLOR_GLSL = `
+{
+  vec3 cg = sqrt(max(diffuseColor.rgb, vec3(0.0)));
+  float mx = max(cg.r, max(cg.g, cg.b));
+  float mn = min(cg.r, min(cg.g, cg.b));
+  float sat = (mx - mn) / max(mx, 1e-3);
+  float skin = step(cg.b, cg.g + 0.03) * step(cg.g, cg.r + 0.03) * smoothstep(0.1, 0.2, sat) * (1.0 - smoothstep(0.66, 0.8, sat))
+    * smoothstep(0.08, 0.16, mx) * (1.0 - smoothstep(0.8, 0.9, mx));
+  float cloth = (1.0 - skin) * step(0.5, vZone);
+  vec3 col = diffuseColor.rgb;
+  col = mix(col, hueRotate(col, vLook.x), cloth * smoothstep(0.16, 0.3, sat));
+  float light = (1.0 - smoothstep(0.12, 0.3, sat)) * smoothstep(0.35, 0.6, mx);
+  col = mix(col, vTint * (0.35 + 0.75 * dot(col, vec3(0.33))), cloth * light * vLook.y);
+  if (vLook.z > 0.5) col = mix(col, pagneMotif(vRest, vPagne) * (0.55 + 0.6 * mx), cloth * step(1.5, vZone));
+  diffuseColor.rgb = col;
+}`;
+
+/** Ajoute la recoloration à un matériau standard. instanced : apparence lue dans des attributs par instance. */
+function patchCharacter(mat: THREE.MeshStandardMaterial, instanced: boolean, extraVertex = ''): void {
+  const uniforms = {
+    uLook: { value: new THREE.Vector3(0, 0, 0) },
+    uTint: { value: new THREE.Color('#ffffff') },
+    uPagne: { value: new THREE.Color('#e03131') },
+    uTime: { value: 0 },
+  };
+  mat.userData.look = uniforms;
   mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    const src = instanced
+      ? 'attribute vec3 iLook;\nattribute vec3 iTint;\nattribute vec3 iPagne;\n'
+      : 'uniform vec3 uLook;\nuniform vec3 uTint;\nuniform vec3 uPagne;\n';
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vRest;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = aKind;\nvRest = position * ${toMeters.toFixed(6)};`);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vKind;\nvarying vec3 vRest;\n${PAGNE_GLSL}`)
       .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>\n${pagne ? 'if (vKind > 1.5 && vKind < 3.5) diffuseColor.rgb = pagneMotif(vRest, diffuseColor.rgb);' : ''}`,
+        '#include <common>',
+        `#include <common>\nattribute float aZone;\nattribute vec3 aRest;\nuniform float uTime;\n${src}varying float vZone;\nvarying vec3 vRest;\nvarying vec3 vLook;\nvarying vec3 vTint;\nvarying vec3 vPagne;\n${extraVertex}`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vKind > 0.5 && vKind < 1.5) roughnessFactor = 0.52;');
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vZone = aZone;
+        vRest = aRest;
+        ${instanced ? 'vLook = iLook; vTint = iTint; vPagne = iPagne;' : 'vLook = uLook; vTint = uTint; vPagne = uPagne;'}`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vZone;\nvarying vec3 vRest;\nvarying vec3 vLook;\nvarying vec3 vTint;\nvarying vec3 vPagne;\n${PAGNE_GLSL}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${RECOLOR_GLSL}`);
   };
-  mat.customProgramCacheKey = () => `chr-${pagne}-${toMeters.toFixed(6)}`;
-  return mat;
+  mat.customProgramCacheKey = () => `rbx-${instanced ? 'i' : 'u'}-${extraVertex ? 'a' : ''}`;
 }
 
-/** Écrit les couleurs d'un look dans un attribut color (selon aKind). */
-function applyLook(g: THREE.BufferGeometry, look: Look): void {
-  const kind = g.getAttribute('aKind');
-  const col = g.getAttribute('color');
-  const map: Record<number, THREE.Color> = {
-    1: new THREE.Color(look.skin),
-    2: new THREE.Color(look.top),
-    3: new THREE.Color(look.bottom),
-    4: new THREE.Color(look.hair),
-  };
-  for (let i = 0; i < kind.count; i++) {
-    const c = map[kind.getX(i)];
-    if (c) col.setXYZ(i, c.r, c.g, c.b);
+/** Applique un look aux uniformes d'un matériau de personnage. */
+function setLook(mat: THREE.MeshStandardMaterial, look: Look): void {
+  const u = mat.userData.look as { uLook: { value: THREE.Vector3 }; uTint: { value: THREE.Color }; uPagne: { value: THREE.Color } };
+  u.uLook.value.set(look.hue, look.tint, look.pagne ? 1 : 0);
+  u.uTint.value.set(look.top);
+  u.uPagne.value.set(look.bottom);
+}
+
+/**
+ * Prépare une base : matériau recolorable, attributs aZone (tête, haut, bas) et aRest (position de
+ * repos en mètres, pieds à 0), calculés une fois depuis la pose de liaison.
+ */
+export function prepareBase(gltf: GLTF, id: string, sex: Sex): CharacterBase {
+  const scene = gltf.scene;
+  scene.updateMatrixWorld(true);
+  let body: THREE.SkinnedMesh | undefined;
+  scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh && !body) body = o as THREE.SkinnedMesh;
+  });
+  if (!body) throw new Error(`${id} : pas de maillage animé`);
+  const g = body.geometry;
+  const pos = g.getAttribute('position');
+  const v = new THREE.Vector3();
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const world = new Float32Array(pos.count * 3);
+  // Pose de liaison en repère monde (les os au repos donnent la même chose que bindMatrix).
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    body.applyBoneTransform(i, v);
+    v.applyMatrix4(body.matrixWorld);
+    v.toArray(world, i * 3);
+    minY = Math.min(minY, v.y);
+    maxY = Math.max(maxY, v.y);
   }
-  col.needsUpdate = true;
+  const h = maxY - minY;
+  const k = CHARACTER_HEIGHT / h;
+  const rest = new Float32Array(pos.count * 3);
+  const zone = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const y = (world[i * 3 + 1] - minY) / h;
+    rest[i * 3] = world[i * 3] * k;
+    rest[i * 3 + 1] = (world[i * 3 + 1] - minY) * k;
+    rest[i * 3 + 2] = world[i * 3 + 2] * k;
+    // Tête et cou au-dessus de 84 % ; bas du corps entre les chevilles et le bassin.
+    zone[i] = y > 0.84 ? 0 : y < 0.53 && y > 0.07 ? 2 : 1;
+  }
+  g.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
+  g.setAttribute('aZone', new THREE.BufferAttribute(zone, 1));
+  const src = body.material as THREE.MeshStandardMaterial;
+  const mat = new THREE.MeshStandardMaterial({ map: src.map, roughness: 0.82, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
+  if (mat.map) mat.map.anisotropy = 4;
+  patchCharacter(mat, false);
+  body.material = mat;
+  body.frustumCulled = false;
+  return { scene, id, sex, height: h, minY };
 }
 
-/** Animations partagées par tous les personnages (venues de koffi.glb). */
+/** Animations partagées (anims.glb) : « Idle », « Walk »… choisies selon le sexe du personnage. */
 export class AnimationBank {
   readonly clips = new Map<string, THREE.AnimationClip>();
   constructor(gltf: GLTF) {
-    for (const c of gltf.animations) this.clips.set(c.name, c);
+    // Pistes d'os absents des modèles (aides de 3ds Max) retirées : sinon un avertissement par instance.
+    for (const c of gltf.animations) {
+      c.tracks = c.tracks.filter((t) => !/Footsteps|MotionExtraction/.test(t.name));
+      this.clips.set(c.name, c);
+    }
   }
-  get(name: string): THREE.AnimationClip | undefined {
-    return this.clips.get(name);
+  /** name : Idle, Walk, Run, Talk, Wave, Phone, Carry, Sit, SitYawn, StandUp. */
+  get(name: string, sex: Sex = 'm'): THREE.AnimationClip | undefined {
+    const key = name.replace(/[A-Z]/g, (c: string, i: number) => (i ? '_' : '') + c.toLowerCase());
+    return this.clips.get(`${sex}_${key}`) ?? this.clips.get(`m_${key}`) ?? this.clips.get(`f_${key}`);
   }
 }
 
-/** Clone une base, applique un look et la taille réelle. Renvoie un groupe (pieds à y = 0). */
+/** Clone une base avec son look, à sa taille réelle. Renvoie un groupe (pieds à y = 0). */
 export function instantiate(base: CharacterBase, look: Look, castShadow = true): { holder: THREE.Group; model: THREE.Object3D; body: THREE.SkinnedMesh } {
   const model = SkeletonUtils.clone(base.scene);
   let body!: THREE.SkinnedMesh;
   model.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
-    m.geometry = m.geometry.clone();
-    applyLook(m.geometry, look);
+    const src = m.material as THREE.MeshStandardMaterial;
+    const mat = new THREE.MeshStandardMaterial({ map: src.map, roughness: 0.82, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
+    patchCharacter(mat, false);
+    setLook(mat, look);
+    m.material = mat;
     m.castShadow = castShadow;
     m.frustumCulled = false;
     body = m;
   });
-  applyProportions(model);
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model, true);
-  const h = box.max.y - box.min.y;
-  model.scale.multiplyScalar(CHARACTER_HEIGHT / h);
-  model.position.y = (-box.min.y * CHARACTER_HEIGHT) / h;
+  const target = (base.sex === 'f' ? 1.66 : CHARACTER_HEIGHT) * look.scale;
+  const s = target / base.height;
+  model.scale.multiplyScalar(s);
+  model.position.y = -base.minY * s;
   const holder = new THREE.Group();
   holder.add(model);
+  holder.userData.height = target;
+  addAccessory(model, holder, look, target);
   return { holder, model, body };
 }
 
 /**
- * Pose figée pour la foule lointaine : géométrie statique (peau calculée une fois)
- * à la taille réelle, pieds au sol, prête pour un InstancedMesh.
+ * Pose figée pour la foule instanciée : géométrie statique (peau calculée une fois) à la taille réelle,
+ * pieds au sol, avec ses attributs uv, aZone et aRest.
  */
 export function bakePose(base: CharacterBase, clip: THREE.AnimationClip | undefined, time: number): THREE.BufferGeometry {
-  const { holder, model, body } = instantiate(base, { skin: '#000', top: '#000', bottom: '#000', hair: '#000' }, false);
+  const model = SkeletonUtils.clone(base.scene);
+  let body!: THREE.SkinnedMesh;
+  model.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh;
+  });
   if (clip) {
     const mixer = new THREE.AnimationMixer(model);
     mixer.clipAction(clip).play();
     mixer.update(time);
   }
-  holder.updateMatrixWorld(true);
+  const target = base.sex === 'f' ? 1.66 : CHARACTER_HEIGHT;
+  const s = target / base.height;
+  model.scale.multiplyScalar(s);
+  model.position.y = -base.minY * s;
+  model.updateMatrixWorld(true);
   body.skeleton.update();
   const src = body.geometry;
   const n = src.getAttribute('position').count;
@@ -220,85 +276,113 @@ export function bakePose(base: CharacterBase, clip: THREE.AnimationClip | undefi
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', src.getAttribute('color').clone());
-  g.setAttribute('aKind', src.getAttribute('aKind').clone());
-  // Position de repos en mètres, pour que les motifs de pagne restent collés au tissu.
-  src.computeBoundingBox();
-  const k = CHARACTER_HEIGHT / Math.max(1e-6, src.boundingBox!.max.y - src.boundingBox!.min.y);
-  const rest = (src.getAttribute('position').array as Float32Array).map((x) => x * k);
-  g.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
+  g.setAttribute('uv', src.getAttribute('uv').clone());
+  g.setAttribute('aZone', src.getAttribute('aZone').clone());
+  g.setAttribute('aRest', src.getAttribute('aRest').clone());
   g.setIndex(src.index!.clone());
   g.computeVertexNormals();
   return g;
 }
 
-/** Matériau de foule instanciée : couleurs de peau et de pagne par instance. */
-export function crowdMaterial(): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  // Horloge partagée : les figées « vivent » (buste qui se tourne, bras qui tend la marchandise).
-  const uTime = { value: 0 };
-  mat.userData.uTime = uTime;
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uTime;
+/**
+ * Gestes des figées dans le shader (pose de repos : pieds à 0, bras en A).
+ * iAnim = (phase, amplitude du bras droit, amplitude du buste).
+ */
+const CROWD_ANIM = `
+attribute vec3 iAnim;
+mat3 anRx;
+mat3 anRy;
+void crowdAnim(vec3 rest) {
+  float anPh = iAnim.x;
+  float anCyc = fract(uTime / 7.0 + anPh);
+  float anGive = smoothstep(0.0, 0.08, anCyc) * (1.0 - smoothstep(0.24, 0.34, anCyc));
+  float anArm = -(anGive * 1.2 + 0.1 * (1.0 - anGive) * (0.5 + 0.5 * sin(uTime * 2.1 + anPh * 40.0))) * iAnim.y;
+  anArm *= smoothstep(0.2, 0.3, -rest.x) * step(0.8, rest.y);
+  float anTw = iAnim.z * (0.4 * sin(uTime * 0.43 + anPh * 6.2832) + 0.15 * sin(uTime * 1.3 + anPh * 17.0));
+  anTw *= smoothstep(0.85, 1.05, rest.y);
+  float ca = cos(anArm);
+  float sa = sin(anArm);
+  anRx = mat3(1.0, 0.0, 0.0, 0.0, ca, sa, 0.0, -sa, ca);
+  float ct = cos(anTw);
+  float st = sin(anTw);
+  anRy = mat3(ct, 0.0, -st, 0.0, 1.0, 0.0, st, 0.0, ct);
+}`;
+
+/** Matériau de foule instanciée : apparence par instance (iLook, iTint, iPagne) et gestes (iAnim). */
+export function crowdMaterial(map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: 0.5, side: THREE.DoubleSide });
+  patchCharacter(mat, true, CROWD_ANIM);
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    base.call(mat, s, r);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec3 aRest;\nattribute vec3 iSkin;\nattribute vec3 iTop;\nattribute vec3 iBottom;\nattribute vec3 iAnim;\nuniform float uTime;\nvarying float vKind;\nvarying vec3 vRest;')
-      // iAnim = (phase, amplitude du bras droit, amplitude du buste). Sélection des parties par la pose de repos
-      // (bras en T : |x| > 0,2 m à hauteur d'épaule), pivot de l'épaule droite dans la pose figée.
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\ncrowdAnim(aRest);\nobjectNormal = anRy * (anRx * objectNormal);')
       .replace(
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
-        float anPh = iAnim.x;
-        float anCyc = fract(uTime / 7.0 + anPh);
-        float anGive = smoothstep(0.0, 0.08, anCyc) * (1.0 - smoothstep(0.24, 0.34, anCyc));
-        float anArm = -(anGive * 1.2 + 0.1 * (1.0 - anGive) * (0.5 + 0.5 * sin(uTime * 2.1 + anPh * 40.0))) * iAnim.y;
-        anArm *= smoothstep(0.18, 0.4, -aRest.x) * step(-0.1, aRest.y) * step(aRest.y, 0.45);
-        float anTw = iAnim.z * (0.4 * sin(uTime * 0.43 + anPh * 6.2832) + 0.15 * sin(uTime * 1.3 + anPh * 17.0));
-        anTw *= smoothstep(-0.25, 0.1, aRest.y);
-        float anCa = cos(anArm);
-        float anSa = sin(anArm);
-        mat3 anRx = mat3(1.0, 0.0, 0.0, 0.0, anCa, anSa, 0.0, -anSa, anCa);
-        float anCt = cos(anTw);
-        float anSt = sin(anTw);
-        mat3 anRy = mat3(anCt, 0.0, -anSt, 0.0, 1.0, 0.0, anSt, 0.0, anCt);
-        objectNormal = anRy * (anRx * objectNormal);`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec3 anPiv = vec3(-0.17, 1.1, 0.0);
-        transformed = anRy * (anRx * (transformed - anPiv) + anPiv);`,
-      )
-      .replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
-        vKind = aKind;
-        vRest = aRest;
-        if (aKind > 0.5 && aKind < 1.5) vColor.rgb = iSkin;
-        else if (aKind > 1.5 && aKind < 2.5) vColor.rgb = iTop;
-        else if (aKind > 2.5 && aKind < 3.5) vColor.rgb = iBottom;
-        else if (aKind > 3.5) vColor.rgb = vec3(0.006, 0.004, 0.003);`,
+        'vZone = aZone;',
+        // Épaule droite, à hauteur d'épaule d'une personne de 1,66 à 1,75 m.
+        'vZone = aZone;\nvec3 anPiv = vec3(-0.18, 1.38, 0.0);\ntransformed = anRy * (anRx * (transformed - anPiv) + anPiv);',
       );
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vKind;\nvarying vec3 vRest;\n${PAGNE_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKind > 1.5 && vKind < 3.5) diffuseColor.rgb = pagneMotif(vRest, diffuseColor.rgb);');
   };
+  mat.userData.uTime = (mat.userData.look as { uTime: { value: number } }).uTime;
   return mat;
 }
 
-/** Cherche un os. Three.js retire les points des noms (« Foot.L » devient « FootL »). */
-function findBone(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
-  const alt = THREE.PropertyBinding.sanitizeNodeName(name);
-  let found: THREE.Object3D | undefined;
-  root.traverse((o) => {
-    if (!found && (o as THREE.Bone).isBone && (o.name === name || o.name === alt)) found = o;
-  });
-  return found;
+export interface LookAttributes {
+  iLook: THREE.InstancedBufferAttribute;
+  iTint: THREE.InstancedBufferAttribute;
+  iPagne: THREE.InstancedBufferAttribute;
+  iAnim: THREE.InstancedBufferAttribute;
 }
 
-/** Proportions plus réalistes que la base « figurine » : tête et poings réduits. */
-const PROPORTIONS: Record<string, number> = { Head: 0.82, 'Fist.L': 0.82, 'Fist.R': 0.82 };
-function applyProportions(model: THREE.Object3D): void {
-  for (const [name, s] of Object.entries(PROPORTIONS)) findBone(model, name)?.scale.setScalar(s);
+/** Attributs d'apparence par instance pour la foule (à remplir avec writeLook). */
+export function lookAttributes(g: THREE.BufferGeometry, count: number): LookAttributes {
+  const make = (): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  const a: LookAttributes = { iLook: make(), iTint: make(), iPagne: make(), iAnim: make() };
+  for (const [k, v] of Object.entries(a)) g.setAttribute(k, v);
+  return a;
+}
+
+const _c = new THREE.Color();
+export function writeLook(a: LookAttributes, n: number, look: Look, anim: readonly number[]): void {
+  a.iLook.setXYZ(n, look.hue, look.tint, look.pagne ? 1 : 0);
+  _c.set(look.top);
+  a.iTint.setXYZ(n, _c.r, _c.g, _c.b);
+  _c.set(look.bottom);
+  a.iPagne.setXYZ(n, _c.r, _c.g, _c.b);
+  a.iAnim.setXYZ(n, anim[0], anim[1], anim[2]);
+}
+
+// ---------- Os : noms Rocketbox (« Bip01 ») ----------
+
+const BONES: Record<string, string> = {
+  Head: 'Bip01_Head',
+  Neck: 'Bip01_Neck',
+  Torso: 'Bip01_Spine2',
+  Abdomen: 'Bip01_Spine1',
+  Hips: 'Bip01_Pelvis',
+  'UpperLeg.L': 'Bip01_L_Thigh',
+  'LowerLeg.L': 'Bip01_L_Calf',
+  'Foot.L': 'Bip01_L_Foot',
+  'UpperArm.L': 'Bip01_L_UpperArm',
+  'LowerArm.L': 'Bip01_L_Forearm',
+  'Fist.L': 'Bip01_L_Hand',
+  'UpperLeg.R': 'Bip01_R_Thigh',
+  'LowerLeg.R': 'Bip01_R_Calf',
+  'Foot.R': 'Bip01_R_Foot',
+  'UpperArm.R': 'Bip01_R_UpperArm',
+  'LowerArm.R': 'Bip01_R_Forearm',
+  'Fist.R': 'Bip01_R_Hand',
+};
+
+/** Cherche un os par son nom générique (Head, UpperArm.L…) ou son nom Rocketbox. */
+function findBone(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
+  const n = BONES[name] ?? name;
+  const want = [n, THREE.PropertyBinding.sanitizeNodeName(n)];
+  let found: THREE.Object3D | undefined;
+  root.traverse((o) => {
+    if (!found && want.includes(o.name)) found = o;
+  });
+  return found;
 }
 
 /** Attache un objet à un os, posé à une position monde et orienté comme le personnage. */
@@ -316,43 +400,63 @@ function attach(bone: THREE.Object3D, obj: THREE.Object3D, worldPos: THREE.Vecto
   obj.scale.setScalar(1 / ws.x);
 }
 
-/** Basket modélisée : semelle épaisse, empeigne arrondie, bout relevé, virgule orange. */
-function sneakerMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.6 });
-  const sole = new THREE.MeshStandardMaterial({ color: '#2b2140', roughness: 0.9 });
-  const accent = new THREE.MeshStandardMaterial({ color: '#ff6a00', roughness: 0.5 });
-  // Semelle : profil arrondi extrudé.
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.045, -0.11);
-  shape.quadraticCurveTo(0, -0.13, 0.045, -0.11);
-  shape.lineTo(0.05, 0.08);
-  shape.quadraticCurveTo(0.04, 0.16, 0, 0.165);
-  shape.quadraticCurveTo(-0.045, 0.16, -0.052, 0.08);
-  shape.closePath();
-  const soleGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.028, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 });
-  soleGeo.rotateX(Math.PI / 2);
-  soleGeo.translate(0, 0.034, 0);
-  g.add(new THREE.Mesh(soleGeo, sole));
-  // Empeigne : demi-ovoïde allongé.
-  const upper = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), white);
-  upper.scale.set(0.95, 1.05, 2.25);
-  upper.position.set(0, 0.034, 0.02);
-  g.add(upper);
-  // Col de la cheville.
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.05, 14), white);
-  collar.position.set(0, 0.075, -0.06);
-  g.add(collar);
-  // Bandes orange sur les côtés.
-  for (const s of [-1, 1]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.022, 0.09), accent);
-    band.position.set(s * 0.056, 0.06, 0.0);
-    band.rotation.x = -0.35;
-    g.add(band);
-  }
-  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-  return g;
+/** Tissu wax en Canvas (foulards, tortillons, casquette achetée), dans la couleur donnée. */
+const wraps = new Map<string, THREE.CanvasTexture>();
+function wrapTexture(color: string): THREE.CanvasTexture {
+  let t = wraps.get(color);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 64, 64);
+  const alt = new THREE.Color(color).offsetHSL(0.45, 0, 0.1).getStyle();
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 4; x++) {
+      ctx.fillStyle = (x + y) % 2 ? alt : '#ffd43b';
+      ctx.beginPath();
+      ctx.arc(x * 16 + 8 + (y % 2) * 8, y * 16 + 8, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  wraps.set(color, t);
+  return t;
 }
+
+/** Accessoires : foulard noué (gele) ou casquette. La bassine est posée par createPorteuse. */
+function addAccessory(model: THREE.Object3D, holder: THREE.Group, look: Look, height: number): void {
+  if (look.acc === 'none' || look.acc === 'bassine') return;
+  const head = findBone(model, 'Head');
+  if (!head) return;
+  holder.updateMatrixWorld(true);
+  const hp = new THREE.Vector3();
+  head.getWorldPosition(hp);
+  const r = height * 0.068;
+  const g = new THREE.Group();
+  if (look.acc === 'foulard') {
+    const mat = new THREE.MeshStandardMaterial({ map: wrapTexture(look.top), roughness: 0.9 });
+    const wrap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
+    wrap.scale.set(1, 1.15, 1.08);
+    // Le nœud qui se dresse sur le dessus, comme un gele.
+    const knot = new THREE.Mesh(new THREE.TorusGeometry(r * 0.55, r * 0.22, 6, 12), mat);
+    knot.position.set(0, r * 0.95, -r * 0.15);
+    knot.rotation.x = 1.1;
+    g.add(wrap, knot);
+  } else {
+    const mat = new THREE.MeshStandardMaterial({ color: look.top, roughness: 0.75 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+    dome.scale.set(1, 0.7, 1.06);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.015, 14, 1, false, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: look.bottom, roughness: 0.6 }));
+    visor.position.set(0, 0, r * 0.85);
+    visor.rotation.x = 0.12;
+    g.add(dome, visor);
+  }
+  attach(head, g, new THREE.Vector3(hp.x, height - r * (look.acc === 'foulard' ? 1.0 : 0.62), hp.z + r * 0.05), holder);
+}
+
+// ---------- Koffi ----------
 
 export interface KoffiView {
   object: THREE.Group;
@@ -364,6 +468,8 @@ export interface KoffiView {
   setCosmetics(owned: string[]): void;
   /** À pied, à vélo ou à moto. */
   setVehicle(kind: 'pied' | 'velo' | 'moto'): void;
+  /** Animation imposée (réveil, téléphone…) à la place de la marche ; null pour revenir à la normale. */
+  setOverride(name: string | null, loop?: boolean): void;
 }
 
 const _a = new THREE.Vector3();
@@ -406,43 +512,12 @@ function twoBone(root: THREE.Object3D, mid: THREE.Object3D, end: THREE.Object3D,
   aimAt(mid, end, h.add(u.multiplyScalar(d)));
 }
 
-/** Motif wax peint en Canvas pour la casquette achetée. */
-function waxTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#f08c00';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 4; y++)
-    for (let x = 0; x < 4; x++) {
-      const cx = x * 32 + 16 + (y % 2) * 16;
-      const cy = y * 32 + 16;
-      ctx.fillStyle = '#1c7ed6';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffd43b';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#2b8a3e';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 14, 0.3, 2.5);
-      ctx.stroke();
-    }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 1);
-  return t;
-}
-
 export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView {
   const { holder, model } = instantiate(base, KOFFI_LOOK);
   holder.updateMatrixWorld(true);
+  const H = holder.userData.height as number;
 
-  // Casquette : calotte indigo et visière orange.
+  // Casquette indigo (visière orange) par-dessus les tresses ; lunettes et bracelet achetés.
   const capMat = new THREE.MeshStandardMaterial({ color: '#3b2f8f', roughness: 0.7 });
   let wax: THREE.CanvasTexture | null = null;
   const glasses = new THREE.Group();
@@ -450,48 +525,38 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   const bracelet = new THREE.Group();
   bracelet.visible = false;
   const head = findBone(model, 'Head');
-  const neck = findBone(model, 'Neck');
-  const box = new THREE.Box3().setFromObject(model, true);
-  if (head && neck) {
+  if (head) {
     const hp = new THREE.Vector3();
     head.getWorldPosition(hp);
-    const np = new THREE.Vector3();
-    neck.getWorldPosition(np);
-    const top = box.max.y;
-    const headH = top - np.y;
+    const r = H * 0.072;
     const cap = new THREE.Group();
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.48, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
-    dome.scale.set(1.02, 0.62, 1.06);
-    const visor = new THREE.Mesh(
-      new THREE.CylinderGeometry(headH * 0.36, headH * 0.36, 0.02, 18, 1, false, -Math.PI / 2, Math.PI),
-      new THREE.MeshStandardMaterial({ color: '#ff8c1a', roughness: 0.6 }),
-    );
-    visor.position.set(0, 0.005, headH * 0.36);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    dome.scale.set(1.02, 0.66, 1.08);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.02, 18, 1, false, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: '#ff8c1a', roughness: 0.6 }));
+    visor.position.set(0, 0.005, r * 0.88);
     visor.rotation.x = 0.12;
     cap.add(dome, visor);
     cap.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-    attach(head, cap, new THREE.Vector3(hp.x, top - headH * 0.24, hp.z + headH * 0.02), holder);
-    // Lunettes de soleil : deux verres sombres et une monture.
+    attach(head, cap, new THREE.Vector3(hp.x, H - r * 0.55, hp.z + r * 0.05), holder);
     const lensMat = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.1, metalness: 0.6 });
     for (const sx of [-1, 1]) {
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.12, headH * 0.12, 0.012, 14).rotateX(Math.PI / 2), lensMat);
-      lens.position.set(sx * headH * 0.15, 0, 0);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.28, r * 0.28, 0.012, 14).rotateX(Math.PI / 2), lensMat);
+      lens.position.set(sx * r * 0.36, 0, 0);
       glasses.add(lens);
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(headH * 0.62, 0.012, 0.012), lensMat);
-    bridge.position.y = headH * 0.07;
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(r * 1.4, 0.012, 0.012), lensMat);
+    bridge.position.y = r * 0.15;
     glasses.add(bridge);
-    attach(head, glasses, new THREE.Vector3(hp.x, top - headH * 0.52, hp.z + headH * 0.43), holder);
+    attach(head, glasses, new THREE.Vector3(hp.x, H - r * 1.35, hp.z + r * 0.95), holder);
   }
-  // Bracelet en perles au poignet gauche.
   const wrist = findBone(model, 'Fist.L');
   if (wrist) {
-    const beadGeo = new THREE.SphereGeometry(0.014, 6, 4);
+    const beadGeo = new THREE.SphereGeometry(0.012, 6, 4);
     const beadMats = ['#ffd43b', '#2f9e44'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 }));
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2;
       const bead = new THREE.Mesh(beadGeo, beadMats[k % 2]);
-      bead.position.set(Math.cos(a) * 0.045, 0, Math.sin(a) * 0.045);
+      bead.position.set(Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04);
       bracelet.add(bead);
     }
     const wp = new THREE.Vector3();
@@ -499,25 +564,8 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
     attach(wrist, bracelet, wp, holder);
   }
 
-  // Baskets : les pieds d'origine (en bloc) sont écrasés, une basket suit chaque os de pied.
-  const feet: { foot: THREE.Object3D; proxy: THREE.Object3D }[] = [];
-  for (const name of ['Foot.L', 'Foot.R']) {
-    const foot = findBone(model, name);
-    if (!foot || !foot.parent) continue;
-    const proxy = new THREE.Object3D();
-    foot.parent.add(proxy);
-    proxy.position.copy(foot.position);
-    proxy.quaternion.copy(foot.quaternion);
-    holder.updateMatrixWorld(true);
-    const fp = new THREE.Vector3();
-    foot.getWorldPosition(fp);
-    const shoe = sneakerMesh();
-    attach(proxy, shoe, new THREE.Vector3(fp.x, 0, fp.z + 0.035), holder);
-    feet.push({ foot, proxy });
-  }
-
   // Sac en bandoulière, sur la hanche droite.
-  const torso = findBone(model, 'Torso') ?? findBone(model, 'Abdomen');
+  const torso = findBone(model, 'Abdomen');
   const bag = new THREE.Group();
   const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.12), new THREE.MeshStandardMaterial({ color: '#d9a531', roughness: 0.85 }));
   const flap = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.1, 0.13), new THREE.MeshStandardMaterial({ color: '#9c6b16', roughness: 0.85 }));
@@ -528,12 +576,12 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   strap.rotation.y = Math.PI / 2;
   strap.rotation.x = 0.7;
   strap.scale.set(1, 1.25, 1);
-  strap.position.set(-0.17, 0.32, 0);
+  strap.position.set(0.17, 0.32, 0);
   bag.add(bagBody, strap);
   if (torso) {
     const tp = new THREE.Vector3();
     torso.getWorldPosition(tp);
-    attach(torso, bag, new THREE.Vector3(tp.x + 0.27, 0.95, tp.z + 0.02), holder);
+    attach(torso, bag, new THREE.Vector3(tp.x - 0.24, 0.95, tp.z + 0.02), holder);
   }
 
   // Véhicule : le modèle est posé sur la selle, jambes et bras recalés à chaque image.
@@ -560,6 +608,7 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   const legs = [limb('UpperLeg.L', 'LowerLeg.L', 'Foot.L'), limb('UpperLeg.R', 'LowerLeg.R', 'Foot.R')];
   const armsIk = [limb('UpperArm.L', 'LowerArm.L', 'Fist.L'), limb('UpperArm.R', 'LowerArm.R', 'Fist.R')];
   const hipsBone = findBone(model, 'Hips');
+  const groundY = model.position.y;
   const hipsY0 = (() => {
     const p = new THREE.Vector3();
     hipsBone?.getWorldPosition(p);
@@ -596,7 +645,7 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
 
   const mixer = new THREE.AnimationMixer(model);
   const act = (name: string): THREE.AnimationAction | null => {
-    const clip = bank.get(name);
+    const clip = bank.get(name, 'm');
     if (!clip) return null;
     const a = mixer.clipAction(clip);
     a.play();
@@ -606,39 +655,31 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   const idle = act('Idle');
   const walk = act('Walk');
   const run = act('Run');
-  // Réactions : jouées une fois, elles prennent le dessus sur la locomotion.
-  const once = (name: string): THREE.AnimationAction | null => {
-    const clip = bank.get(name);
-    if (!clip) return null;
-    const a = mixer.clipAction(clip);
-    a.setLoop(THREE.LoopOnce, 1);
-    a.clampWhenFinished = true;
-    return a;
-  };
-  const fall = once('Death');
-  const standUp = once('StandUp');
-  const hit = once('RecieveHit');
-  const pick = once('PickUp');
-  let reaction: { steps: [THREE.AnimationAction | null, number][]; t: number } | null = null;
-  let current: THREE.AnimationAction | null = null;
+  // Réactions procédurales (pas d'animation de chute dans Rocketbox) : bascule, recul, petite flexion.
+  let reaction: { kind: 'down' | 'bump' | 'pick'; t: number; dur: number } | null = null;
+  let override: THREE.AnimationAction | null = null;
   let lean = 0;
-
-  const startReaction = (a: THREE.AnimationAction | null, dur: number): void => {
-    current?.fadeOut(0.15);
-    current = a;
-    if (a) {
-      a.reset().setEffectiveWeight(1).fadeIn(0.12).play();
-      a.timeScale = a.getClip().duration / dur;
-    }
-  };
 
   return {
     object: holder,
+    setOverride(name, loop = true) {
+      const clip = name ? bank.get(name, 'm') : undefined;
+      if (override && clip && override.getClip() === clip) return;
+      override?.fadeOut(0.25);
+      override = null;
+      if (!clip) return;
+      const a = mixer.clipAction(clip);
+      a.reset();
+      a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+      a.clampWhenFinished = !loop;
+      a.setEffectiveWeight(1).fadeIn(0.25).play();
+      override = a;
+    },
     setVehicle(kind) {
       for (const m2 of Object.values(rideMeshes)) m2.visible = false;
       if (kind === 'pied') {
         pose = null;
-        model.position.set(0, 0, 0);
+        model.position.set(0, groundY, 0);
         return;
       }
       if (!rideMeshes[kind]) {
@@ -650,11 +691,15 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
       rideMeshes[kind]!.visible = true;
       pose = kind === 'velo' ? BIKE_POSE : MOTO_POSE;
       // Hanches juste au-dessus de la selle.
-      model.position.set(0, pose.seat.y + 0.05 - hipsY0, pose.seat.z + 0.02);
+      model.position.set(0, groundY + pose.seat.y + 0.05 - hipsY0, pose.seat.z + 0.02);
     },
     setCosmetics(owned) {
       const hasWax = owned.includes('casquette-wax');
-      if (hasWax && !wax) wax = waxTexture();
+      if (hasWax && !wax) {
+        wax = wrapTexture('#f08c00').clone();
+        wax.repeat.set(2, 1);
+        wax.needsUpdate = true;
+      }
       capMat.map = hasWax ? wax : null;
       capMat.color.set(hasWax ? '#ffffff' : '#3b2f8f');
       capMat.needsUpdate = true;
@@ -666,76 +711,76 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
       bagBody.scale.set(s, s, 1 + (s - 1) * 1.5);
     },
     react(kind) {
-      const steps: [THREE.AnimationAction | null, number][] =
-        kind === 'down' ? [[fall, 1.1], [standUp, 0.9]] : kind === 'bump' ? [[hit, 0.8]] : [[pick, 0.6]];
-      reaction = { steps, t: steps[0][1] };
-      startReaction(steps[0][0], steps[0][1]);
+      reaction = { kind, t: 0, dur: kind === 'down' ? 2 : kind === 'bump' ? 0.6 : 0.5 };
     },
     update(dt, rawSpeed, turnRate) {
       // Sur un véhicule, le corps reste en pose d'attente : jambes et bras sont recalés ensuite.
       const speed = pose ? 0 : rawSpeed;
-      let loco = 1;
-      if (reaction) {
-        reaction.t -= dt;
-        if (reaction.t <= 0) {
-          reaction.steps.shift();
-          if (reaction.steps.length) {
-            reaction.t = reaction.steps[0][1];
-            startReaction(reaction.steps[0][0], reaction.steps[0][1]);
-          } else {
-            current?.fadeOut(0.2);
-            current = null;
-            reaction = null;
-          }
-        }
-        // Le ramassage se mélange à la marche ; chute et bousculade la remplacent.
-        loco = reaction && current !== pick ? 0 : current === pick ? 0.4 : 1;
-      }
+      const loco = override ? 0 : 1;
       const wIdle = Math.max(0, 1 - speed / 1.2) * loco;
-      const wRun = Math.min(1, Math.max(0, (speed - 2.2) / 1.6)) * loco;
+      const wRun = Math.min(1, Math.max(0, (speed - 2.6) / 1.6)) * loco;
       const wWalk = Math.max(0, loco - wIdle - wRun);
       idle?.setEffectiveWeight(wIdle);
       walk?.setEffectiveWeight(wWalk);
       run?.setEffectiveWeight(wRun);
-      if (walk) walk.timeScale = Math.max(0.6, speed / 1.8);
-      if (run) run.timeScale = Math.max(0.8, speed / 5);
+      if (walk) walk.timeScale = Math.max(0.6, speed / 1.5);
+      if (run) run.timeScale = Math.max(0.8, speed / 4.5);
       mixer.update(dt);
-      for (const f of feet) {
-        f.proxy.position.copy(f.foot.position);
-        f.proxy.quaternion.copy(f.foot.quaternion);
-        f.foot.scale.setScalar(0.05);
+      if (pose && !override) applyRide(dt, rawSpeed);
+      let tiltX = 0;
+      if (reaction) {
+        reaction.t += dt;
+        const k = reaction.t / reaction.dur;
+        if (k >= 1) reaction = null;
+        else if (reaction.kind === 'down') tiltX = k < 0.25 ? (k / 0.25) * 1.45 : k < 0.7 ? 1.45 : (1 - (k - 0.7) / 0.3) * 1.45;
+        else if (reaction.kind === 'bump') tiltX = -Math.sin(k * Math.PI) * 0.25;
+        else tiltX = Math.sin(k * Math.PI) * 0.35;
       }
-      if (pose && !reaction) applyRide(dt, rawSpeed);
       const targetLean = Math.max(-0.25, Math.min(0.25, -turnRate * rawSpeed * (pose ? 0.04 : 0.025)));
       lean += (targetLean - lean) * Math.min(1, dt * 8);
-      model.rotation.z = lean;
+      model.rotation.set(tiltX, 0, lean);
       ride.rotation.z = lean;
     },
   };
 }
 
-/** Personnage animé de la foule (marche, attente). */
+/** Personnage animé (passant, cliente) : marche, attente, gestes. */
 export interface NpcView {
   object: THREE.Group;
   update(dt: number, speed: number): void;
+  /** Geste par-dessus l'attente : « Wave » (la cliente fait signe), « Talk », « Carry »… null pour arrêter. */
+  gesture(name: string | null): void;
 }
 
-export function createNpc(base: CharacterBase, bank: AnimationBank, look: Look): NpcView {
-  const { holder, model } = instantiate(base, look, false);
+export function createNpc(base: CharacterBase, bank: AnimationBank, look: Look, castShadow = false): NpcView {
+  const { holder, model } = instantiate(base, look, castShadow);
   const mixer = new THREE.AnimationMixer(model);
-  const idle = bank.get('Idle') ? mixer.clipAction(bank.get('Idle')!) : null;
-  const walk = bank.get('Walk') ? mixer.clipAction(bank.get('Walk')!) : null;
+  const clip = (n: string): THREE.AnimationAction | null => {
+    const c = bank.get(n, base.sex);
+    return c ? mixer.clipAction(c) : null;
+  };
+  const idle = clip('Idle');
+  const walk = clip('Walk');
   idle?.play();
   walk?.play();
-  walk?.setEffectiveTimeScale(1);
-  mixer.update(Math.random() * 2);
+  mixer.update(Math.random() * 6);
+  let extra: THREE.AnimationAction | null = null;
+  let extraName: string | null = null;
   return {
     object: holder,
+    gesture(name) {
+      if (name === extraName) return;
+      extra?.fadeOut(0.3);
+      extraName = name;
+      extra = name ? clip(name) : null;
+      extra?.reset().setEffectiveWeight(1).fadeIn(0.3).play();
+    },
     update(dt, speed) {
       const w = Math.min(1, speed / 0.8);
-      idle?.setEffectiveWeight(1 - w);
+      const g = extra ? 1 : 0;
+      idle?.setEffectiveWeight((1 - w) * (1 - g));
       walk?.setEffectiveWeight(w);
-      if (walk) walk.timeScale = Math.max(0.5, speed / 1.4);
+      if (walk) walk.timeScale = Math.max(0.5, speed / 1.3);
       mixer.update(dt);
     },
   };
@@ -747,17 +792,17 @@ export interface PorteuseView extends NpcView {
 }
 
 export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: Look): PorteuseView {
-  const npc = createNpc(base, bank, look);
+  const npc = createNpc(base, bank, { ...look, acc: 'bassine' });
   const holder = npc.object;
   const model = holder.children[0];
   holder.updateMatrixWorld(true);
+  const H = holder.userData.height as number;
   const basin = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide });
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.14, 18, 1, true), metal);
   const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18).rotateX(-Math.PI / 2), metal);
   bottom.position.y = -0.07;
   basin.add(bowl, bottom);
-  // Oranges et tomates en tas.
   const fruitColors = ['#f76707', '#fd7e14', '#e03131'];
   const fruitGeo = new THREE.IcosahedronGeometry(0.075, 1);
   for (let k = 0; k < 11; k++) {
@@ -768,14 +813,12 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
     basin.add(f);
   }
   // Tortillon de tissu entre la tête et la bassine.
-  const pad = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: look.top, roughness: 0.9 }));
+  const pad = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: wrapTexture(look.top), roughness: 0.9 }));
   pad.position.y = -0.1;
   basin.add(pad);
   const head = findBone(model, 'Head');
-  const box = new THREE.Box3().setFromObject(model, true);
-  if (head) attach(head, basin, new THREE.Vector3(0, box.max.y + 0.08, 0), holder);
+  if (head) attach(head, basin, new THREE.Vector3(0, H + 0.08, 0), holder);
   const fallen = basin.clone();
-  fallen.scale.setScalar(1);
   fallen.rotation.set(1.4, 0, 0.3);
   fallen.position.set(0.5, 0.15, 0.3);
   fallen.visible = false;
@@ -789,7 +832,7 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
   };
 }
 
-/** Policier de la circulation : gilet fluo, képi blanc, bras qui règlent le passage. */
+/** Policier de la circulation : uniforme Rocketbox, gilet fluo, bras qui règlent le passage. */
 export interface PoliceView {
   object: THREE.Group;
   /**
@@ -799,38 +842,22 @@ export interface PoliceView {
   update(dt: number, gesture: 'flow' | 'change'): void;
 }
 
-export const POLICE_LOOK: Look = { skin: '#5a3420', top: '#c6f432', bottom: '#1f2a44', hair: '#140d0a' };
-
 export function createPolice(base: CharacterBase, bank: AnimationBank): PoliceView {
-  const npc = createNpc(base, bank, POLICE_LOOK);
+  const npc = createNpc(base, bank, POLICE_LOOK, true);
   const holder = npc.object;
   const model = holder.children[0];
   holder.updateMatrixWorld(true);
-  const head = findBone(model, 'Head');
-  const neck = findBone(model, 'Neck');
-  const box = new THREE.Box3().setFromObject(model, true);
-  if (head && neck) {
-    const hp = new THREE.Vector3();
-    head.getWorldPosition(hp);
-    const np = new THREE.Vector3();
-    neck.getWorldPosition(np);
-    const headH = box.max.y - np.y;
-    // Képi : calotte blanche, bandeau bleu nuit, visière noire.
-    const kepi = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.6 });
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.5, headH * 0.44, headH * 0.22, 18), white);
-    top.position.y = headH * 0.12;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.445, headH * 0.445, headH * 0.12, 18), new THREE.MeshStandardMaterial({ color: '#1b2a4e', roughness: 0.6 }));
-    const visor = new THREE.Mesh(
-      new THREE.CylinderGeometry(headH * 0.36, headH * 0.36, 0.015, 18, 1, false, -Math.PI / 2, Math.PI),
-      new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.3 }),
+  const torso = findBone(model, 'Torso');
+  if (torso) {
+    const tp = new THREE.Vector3();
+    torso.getWorldPosition(tp);
+    const vest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.19, 0.42, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#c6f432', roughness: 0.6, side: THREE.DoubleSide, emissive: '#3a4a00' }),
     );
-    visor.position.set(0, -headH * 0.05, headH * 0.32);
-    visor.rotation.x = 0.25;
-    kepi.add(top, band, visor);
-    attach(head, kepi, new THREE.Vector3(hp.x, box.max.y - headH * 0.2, hp.z), holder);
+    vest.scale.set(1, 1, 0.72);
+    attach(torso, vest, new THREE.Vector3(tp.x, tp.y - 0.05, tp.z + 0.01), holder);
   }
-  // Bras : orientés en repère monde, quelle que soit l'animation de base.
   const arms = (['R', 'L'] as const).map((s) => ({ upper: findBone(model, `UpperArm.${s}`), lower: findBone(model, `LowerArm.${s}`), fist: findBone(model, `Fist.${s}`), side: s === 'R' ? -1 : 1 }));
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -864,13 +891,11 @@ export function createPolice(base: CharacterBase, bank: AnimationBank): PoliceVi
       blend = Math.min(1, blend + dt * 3);
       for (const arm of arms) {
         if (!arm.upper || !arm.lower || !arm.fist) continue;
-        // Le personnage regarde +z ; son bras droit est du côté -x.
         if (gesture === 'change' && arm.side === -1) {
           dir.set(-0.25, 1, 0.1);
           aim(arm.upper, arm.lower, dir, blend);
           aim(arm.lower, arm.fist, dir, blend);
         } else {
-          // Bras tendu sur le côté ; l'avant-bras fait signe d'avancer.
           const wave = gesture === 'flow' ? Math.sin(time * 4 + (arm.side > 0 ? 1.6 : 0)) : 0;
           dir.set(arm.side, 0.05, 0);
           aim(arm.upper, arm.lower, dir, blend);

@@ -19,6 +19,17 @@ export function loadGltf(name: string): Promise<GLTF> {
   return p;
 }
 
+/** Personnages Rocketbox convertis par scripts/rocketbox.mjs (public/models/characters/). */
+export function loadModel(name: string): Promise<GLTF> {
+  const key = `models/${name}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = gltfLoader.loadAsync(`${base}models/characters/${name}.glb`);
+    cache.set(key, p);
+  }
+  return p;
+}
+
 export async function loadTexture(name: string, quality: Quality, srgb = true): Promise<THREE.Texture> {
   const dir = quality === 'low' ? 'tex/low/' : 'tex/';
   const t = await texLoader.loadAsync(`${base}assets/${dir}${name}.webp`);

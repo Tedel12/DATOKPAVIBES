@@ -6,8 +6,8 @@ import { startLoop } from './core/loop';
 import { FpsMeter, guessQuality, lower, settingsFor, type Quality } from './core/quality';
 import { mulberry32, randomSeed } from './core/rng';
 import { loadSave, writeSave } from './core/save';
-import { loadGltf, loadTexture, loadedBytes } from './assets/loader';
-import { AnimationBank, createKoffi, prepareBase, randomLook, type CharacterBase, type Look } from './assets/characters';
+import { loadGltf, loadModel, loadTexture, loadedBytes } from './assets/loader';
+import { AnimationBank, createKoffi, prepareBase, type CharacterBase, type Sex } from './assets/characters';
 import { Crowd } from './entities/crowd';
 import { OFFER_PRICE } from './entities/vendeuse';
 import { Obstacles } from './game/obstacles';
@@ -84,21 +84,30 @@ async function boot(): Promise<void> {
   const lights = new Lights(scene, q);
   sky.set('#5a78b8', '#ffb36b', lights.sunDir);
 
-  const [koffiGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, ...peopleGltf] = await Promise.all([
-    loadGltf('koffi'),
+  // Rocketbox : Koffi et le policier en pleine définition, les autres en LOD (passants proches) et « far » (figées lointaines).
+  const CAST: [string, Sex][] = [
+    ['f1', 'f'], ['f2', 'f'], ['f3', 'f'], ['f4', 'f'], ['f5', 'f'], ['f6', 'f'],
+    ['m1', 'm'], ['m2', 'm'], ['m3', 'm'], ['m4', 'm'], ['m5', 'm'], ['m6', 'm'],
+  ];
+  const [koffiGltf, policeGltf, animsGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, ...castGltf] = await Promise.all([
+    loadModel('koffi'),
+    loadModel('police'),
+    loadModel('anims'),
     loadGltf('kit'),
     loadTexture('steel-color', quality),
     loadTexture('steel-normal', quality, false),
     makeItemAtlas(),
     loadTexture('plaster-color', quality),
-    ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadGltf(`p${i}`)),
+    ...CAST.map(([id]) => loadModel(`${id}_lod`)),
+    ...CAST.map(([id]) => loadModel(`${id}_far`)),
   ]);
-  const peopleBases: CharacterBase[] = peopleGltf.map((g) => prepareBase(g));
-  const lookRng = mulberry32(99);
-  const looks: Look[] = Array.from({ length: 16 }, () => randomLook(lookRng));
+  const peopleBases: CharacterBase[] = CAST.map(([id, sex], i) => prepareBase(castGltf[i], id, sex));
+  const farBases: CharacterBase[] = CAST.map(([id, sex], i) => prepareBase(castGltf[CAST.length + i], `${id}_far`, sex));
+  const femaleBases = peopleBases.filter((b) => b.sex === 'f');
+  const policeBase = prepareBase(policeGltf, 'police', 'm');
   const kit = kenneyPieces(kitGltf);
-  const bank = new AnimationBank(koffiGltf);
-  const koffi = createKoffi(prepareBase(koffiGltf, false), bank);
+  const bank = new AnimationBank(animsGltf);
+  const koffi = createKoffi(prepareBase(koffiGltf, 'koffi', 'm'), bank);
   koffi.setCosmetics(save.owned);
   scene.add(koffi.object);
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);
@@ -214,7 +223,7 @@ async function boot(): Promise<void> {
     scene.add(city.group);
     exits = await buildExits(market);
     scene.add(exits.group);
-    doors = buildDoors(market, [peopleBases[0], peopleBases[1], peopleBases[5]], bank);
+    doors = buildDoors(market, femaleBases, bank);
     scene.add(doors.group);
     decor = await buildDecor(market);
     scene.add(decor.group);
@@ -239,13 +248,13 @@ async function boot(): Promise<void> {
     const heading = Math.atan2(dx, dy);
     player = createPlayer(cellCenter(market.start.x), cellCenter(market.start.y), heading);
     prev.set(player.x, player.z);
-    crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.rich ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
-    people = buildPeople(market, peopleBases, bank, crowd, looks, new Set(market.pushy));
+    crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.rich ? 8 : 3, peopleBases.length, 1, player.x, player.z);
+    people = buildPeople(market, peopleBases, farBases, peopleBases, bank, crowd, new Set(market.pushy));
     scene.add(people.group);
     obstacles = new Obstacles(market, vehicle === 'moto', q.rich ? 14 : 7);
     hazards = buildHazards(obstacles, peopleBases, bank, seed);
     scene.add(hazards.group);
-    traffic = buildTraffic(obstacles.traffic, peopleBases[3], bank, q.rich ? 3 : 1);
+    traffic = buildTraffic(obstacles.traffic, policeBase, bank, q.rich ? 3 : 1);
     scene.add(traffic.group);
     bindObstacleEvents();
     hud.showHold(false);

@@ -1,6 +1,6 @@
 // Chaîne d'assets : lit assets-src/, écrit public/assets/.
 // - Personnages Quaternius (CC0) : un .glb par variante, compressé meshopt.
-//   Seul koffi.glb garde les animations ; elles sont partagées par tous (même squelette).
+//   Personnages : voir scripts/rocketbox.mjs (Rocketbox, MIT).
 // - Kit de décor Kenney (CC0) : les pièces choisies fusionnées dans kit.glb, atlas colormap.
 // - Matières ambientCG (CC0) : redimensionnées 1024 px (haute) et 512 px (léger).
 // KTX2 demande KTX-Software (toktx). S'il manque, repli en WebP.
@@ -51,45 +51,7 @@ function findDir(prefix) {
 }
 
 // ---------- Personnages ----------
-const CHAR_DIR = path.join(findDir('drive-download'), 'glTF');
-const ANIMS = ['Idle', 'Walk', 'Run', 'Run_Carry', 'Walk_Carry', 'PickUp', 'Death', 'StandUp', 'Victory', 'RecieveHit', 'Jump'];
-const CHARACTERS = {
-  koffi: 'Casual_Male',
-  p1: 'Casual_Female',
-  p2: 'Casual2_Female',
-  p3: 'Casual3_Female',
-  p4: 'Casual2_Male',
-  p5: 'Casual3_Male',
-  p6: 'Worker_Female',
-  p7: 'Chef_Female',
-  p8: 'OldClassy_Female',
-};
-
-for (const [id, file] of Object.entries(CHARACTERS)) {
-  const doc = await io.read(path.join(CHAR_DIR, `${file}.gltf`));
-  const root = doc.getRoot();
-  for (const a of root.listAnimations()) {
-    if (id !== 'koffi' || !ANIMS.includes(a.getName())) {
-      // Supprimer aussi canaux et échantillonneurs, sinon leurs données restent.
-      for (const c of a.listChannels()) c.dispose();
-      for (const s of a.listSamplers()) s.dispose();
-      a.dispose();
-    } else {
-      // Pistes d'échelle inutiles (constantes) : retirées, le jeu règle lui-même les proportions.
-      for (const c of a.listChannels()) {
-        if (c.getTargetPath() !== 'scale') continue;
-        c.getSampler()?.dispose();
-        c.dispose();
-      }
-    }
-  }
-  // Les gens du marché sont simplifiés (~2 000 triangles), Koffi reste détaillé.
-  // Normales retirées : elles sont recalculées lissées au chargement, et elles bloquaient la simplification.
-  for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null);
-  const lod = id === 'koffi' ? [] : [simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.03, lockBorder: false })];
-  await doc.transform(dedup(), resample(), weld(), ...lod, prune(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
-  await io.write(`${OUT}/${id}.glb`, doc);
-}
+// Rocketbox (MIT) : convertis à part par scripts/rocketbox.mjs vers public/models/characters/.
 
 // ---------- Kit de décor Kenney ----------
 const KIT = {

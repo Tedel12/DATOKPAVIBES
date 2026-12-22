@@ -110,9 +110,9 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
 
   // Porteuses (variantes féminines de préférence).
   const rng = mulberry32(seed ^ 0xbab);
-  const female = [0, 1, 2, 5, 6, 7].filter((i) => i < bases.length);
+  const female = bases.map((b, i) => (b.sex === 'f' ? i : -1)).filter((i) => i >= 0);
   const porteuses: PorteuseView[] = o.porteuses.list.map(() => {
-    const v = createPorteuse(bases[rng.pick(female)], bank, randomLook(rng));
+    const v = createPorteuse(bases[female.length ? rng.pick(female) : 0], bank, randomLook(rng, 'f'));
     group.add(v.object);
     return v;
   });

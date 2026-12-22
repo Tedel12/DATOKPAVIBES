@@ -23,7 +23,7 @@ export function buildDoors(m: Market, bases: CharacterBase[], bank: AnimationBan
   const rng = mulberry32(m.seed ^ 0xd00);
   const clients: { npc: NpcView; order: number }[] = [];
   for (let k = 0; k < MAX; k++) {
-    const npc = createNpc(bases[k % bases.length], bank, randomLook(rng));
+    const npc = createNpc(bases[k % bases.length], bank, randomLook(rng, 'f'));
     npc.object.visible = false;
     group.add(npc.object);
     clients.push({ npc, order: -1 });
@@ -108,6 +108,9 @@ export function buildDoors(m: Market, bases: CharacterBase[], bank: AnimationBan
         const close = Math.hypot(p.x - koffi.x, p.z - koffi.z) < 10;
         c.npc.object.position.set(p.x, 0, p.z);
         c.npc.object.rotation.y = close ? toK : Math.atan2(-dx, -dy);
+        // La cliente attendue fait signe à Koffi quand il arrive (entre 3 et 14 m).
+        const d = Math.hypot(p.x - koffi.x, p.z - koffi.z);
+        c.npc.gesture(o.id === tracked && d < 14 && d > 3 ? 'Wave' : null);
         c.npc.update(dt, 0);
       }
       const o = tracked === null ? undefined : orders.find((x) => x.id === tracked);
