@@ -11,11 +11,14 @@ import { AnimationBank, createKoffi, prepareBase, randomLook, type CharacterBase
 import { Crowd } from './entities/crowd';
 import { OFFER_PRICE } from './entities/vendeuse';
 import { Obstacles } from './game/obstacles';
+import { ZemSystem } from './entities/zem';
 import { buildHazards, type HazardsView } from './world/build/hazards';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, DEFAULT_OPTIONS } from './game/state';
-import { formatClock, isRush } from './game/clock';
+import { evening, formatClock, isRush } from './game/clock';
+import { audio } from './audio/audio';
+import { buildDecor, type DecorView } from './world/build/decor';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
 import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
@@ -97,6 +100,7 @@ async function boot(): Promise<void> {
   let exits: ExitsView | null = null;
   let people: PeopleView | null = null;
   let hazards: HazardsView | null = null;
+  let decor: DecorView | null = null;
   let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
@@ -133,11 +137,17 @@ async function boot(): Promise<void> {
       scene.remove(hazards.group);
       hazards.dispose();
     }
+    if (decor) {
+      scene.remove(decor.group);
+      decor.dispose();
+    }
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
     exits = await buildExits(market);
     scene.add(exits.group);
+    decor = await buildDecor(market);
+    scene.add(decor.group);
     minimap.setMarket(market);
     cards.clear();
     game = new Game(market, { ...DEFAULT_OPTIONS, maxActive: 2, noGuide: !save.settings.guide });
@@ -168,11 +178,13 @@ async function boot(): Promise<void> {
   const bindGameEvents = (): void => {
     game.events.on('order', (o) => {
       vibrate([60, 60, 60]);
+      audio.play('phone');
       hud.toast(`Nouvelle commande : ${o.client}`, 'small');
       guideTimer = 0;
     });
     game.events.on('pickup', ({ item }) => {
       vibrate(30);
+      audio.play('pickup');
       hud.toast(ITEM_BY_ID[item].name, 'small');
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
       koffi.react('pick');
@@ -181,6 +193,8 @@ async function boot(): Promise<void> {
     game.events.on('full', () => hud.toast('Sac plein !', 'bad'));
     game.events.on('deliver', ({ tip, fast, combo }) => {
       vibrate([40, 40, 90]);
+      audio.play('deliver');
+      if (combo > 1) audio.play('combo', 0, 0.8);
       confetti.burst(pos.x, 1.6, pos.z);
       shake = 0.35;
       hud.toast(`+${tip.toLocaleString('fr-FR')} F`);
@@ -191,6 +205,7 @@ async function boot(): Promise<void> {
     });
     game.events.on('fail', (o) => {
       vibrate(220);
+      audio.play('fail');
       shake = 0.25;
       hud.toast(`${o.client} a annulé…`, 'bad');
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
@@ -211,7 +226,14 @@ async function boot(): Promise<void> {
   };
 
   const bindObstacleEvents = (): void => {
+    obstacles.events.on('zemWarn', (z) => {
+      const p = ZemSystem.pos(z);
+      const [pan, vol] = spatial(p.x, p.z);
+      // Le klaxon vient du bout de l'artère où le zem va apparaître.
+      audio.play('horn', pan, Math.max(0.35, vol));
+    });
     obstacles.events.on('zemHit', () => {
+      audio.play('crash');
       koffi.react('down');
       const lost = game.dropRandomItem();
       game.resetCombo();
@@ -224,16 +246,21 @@ async function boot(): Promise<void> {
     });
     obstacles.events.on('bump', () => {
       koffi.react('bump');
+      audio.play('bump');
       vibrate(80);
       shake = 0.2;
       hud.toast('Pardon, Maman !', 'small');
     });
     obstacles.events.on('basin', () => {
       game.resetCombo();
+      audio.play('basin');
       vibrate([80, 40, 80]);
       hud.toast('La bassine est tombée ! Combo perdu', 'bad');
     });
-    obstacles.events.on('splash', () => vibrate(20));
+    obstacles.events.on('splash', () => {
+      vibrate(20);
+      audio.play('splash', 0, 0.7);
+    });
     obstacles.events.on('hold', (h) => {
       vibrate(40);
       hud.showHold(true, h.offer ? { item: h.offer, price: OFFER_PRICE } : null);
@@ -242,6 +269,18 @@ async function boot(): Promise<void> {
       people!.setDense(zones);
       hud.toast(game.t >= 180 ? 'Rush de 21h !' : '20h : la foule arrive', 'small');
     });
+  };
+
+  /** Panoramique et volume d'une source (m) selon la caméra. */
+  const spatial = (x: number, z: number): [number, number] => {
+    const cam = tpc.camera.position;
+    const dx = x - cam.x;
+    const dz = z - cam.z;
+    const d = Math.hypot(dx, dz) || 1;
+    // Droite de la caméra = (-cos yaw, sin yaw).
+    const rx = -Math.cos(tpc.yaw);
+    const rz = Math.sin(tpc.yaw);
+    return [(dx * rx + dz * rz) / d, Math.max(0, 1 - d / 60)];
   };
 
   const noThanks = (): void => {
@@ -264,6 +303,7 @@ async function boot(): Promise<void> {
   });
 
   const play = async (): Promise<void> => {
+    audio.unlock();
     await newGame(randomSeed());
     running = true;
     paused = false;
@@ -322,6 +362,7 @@ async function boot(): Promise<void> {
      <div class="row" style="margin-top:12px"><button class="btn play">Jouer</button></div>`,
     {
       '.play': () => {
+        audio.unlock();
         running = true;
       },
     },
@@ -349,6 +390,21 @@ async function boot(): Promise<void> {
       ? `${iconSvg(hold.offer, 22)}<span>${ITEM_BY_ID[hold.offer].name} ? Prix d'ami : ${OFFER_PRICE} F !</span>`
       : "<span>Viens voir, prix d'ami !</span>";
     hud.setBubble(x, y, html, !!hold?.offer);
+  };
+
+  let vendorTimer = 0;
+  let vendorDist = 99;
+  const nearestVendor = (): number => {
+    vendorTimer -= 1 / 60;
+    if (vendorTimer > 0) return vendorDist;
+    vendorTimer = 0.5;
+    vendorDist = 99;
+    for (const s of market.stalls) {
+      if (s.face < 0) continue;
+      const d = Math.hypot(cellCenter(s.x) - player.x, cellCenter(s.y) - player.z);
+      if (d < vendorDist) vendorDist = d;
+    }
+    return vendorDist;
   };
 
   const updateGuide = (): void => {
@@ -410,7 +466,9 @@ async function boot(): Promise<void> {
       }
       view!.update(frameDt, tpc.camera.position, pos);
       people!.update(dt, pos);
-      hazards!.update(dt, pos);
+      hazards!.update(dt, pos, lights.night);
+      decor!.update(frameDt, lights.night, game.t >= 120);
+      lights.setTime(evening(game.t), sky, renderer);
       updateBubble();
       if (live) {
         guideTimer -= dt;
@@ -423,7 +481,11 @@ async function boot(): Promise<void> {
       pathLine.update(dt);
       confetti.update(frameDt);
       exits!.update(frameDt);
-      lights.follow(pos);
+      lights.follow(pos, player.heading);
+      audio.tempo = isRush(game.t) ? 124 : 112;
+      const dense = obstacles.dense.some((d) => Math.hypot(pos.x - d.x, pos.z - d.z) < d.r + 4) ? 1 : 0.2 + evening(game.t) * 0.4;
+      audio.update(frameDt, live, dense);
+      if (live) audio.vendorCall(frameDt, nearestVendor());
       renderer.render(scene, tpc.camera);
 
       hud.update(game.score, formatClock(game.t), isRush(game.t), game.stars, game.combo, Math.max(0, sprintCool) / 5.5);

@@ -1,6 +1,7 @@
 // Les gens du marché : vendeuses figées derrière les étals (instanciées, 1 draw call par variante)
 // et passants animés près de Koffi.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/rng';
 import { AnimationBank, bakePose, createNpc, crowdMaterial, randomLook, type CharacterBase, type Look, type NpcView } from '../../assets/characters';
 import type { Crowd } from '../../entities/crowd';
@@ -15,6 +16,7 @@ interface Vendor {
   rot: number;
   variant: number;
   look: Look;
+  bonnet?: boolean;
 }
 
 export interface PeopleView {
@@ -41,6 +43,7 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
       rot: rot + (rng.next() - 0.5) * 0.5,
       variant: rng.int(0, bases.length - 1),
       look: randomLook(rng),
+      bonnet: rng.chance(0.25),
     });
   }
   const idle = bank.get('Idle');
@@ -60,6 +63,26 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
     group.add(im);
     return { im, iSkin, iTop, iBottom, list: vendors.filter((x) => x.variant === v), extra: [] as Vendor[] };
   });
+  // Bonnets de Noël rouges sur une vendeuse sur quatre.
+  const bonnetGeo = (() => {
+    const cone = new THREE.ConeGeometry(0.13, 0.3, 10).rotateZ(-0.35).translate(0.04, 0.15, 0);
+    const brim = new THREE.TorusGeometry(0.12, 0.035, 6, 14).rotateX(Math.PI / 2);
+    const pom = new THREE.SphereGeometry(0.045, 8, 6).translate(0.13, 0.27, 0);
+    const paint = (g: THREE.BufferGeometry, col: string): THREE.BufferGeometry => {
+      const n = g.getAttribute('position').count;
+      const c = new THREE.Color(col);
+      const a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      return g.index ? g.toNonIndexed() : g;
+    };
+    return mergeGeometries([paint(cone, '#e03131'), paint(brim, '#ffffff'), paint(pom, '#ffffff')].map((g) => (g.deleteAttribute('uv'), g)))!;
+  })();
+  const bonnetMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const bonnets = new THREE.InstancedMesh(bonnetGeo, bonnetMat, Math.max(1, vendors.filter((v) => v.bonnet).length));
+  bonnets.frustumCulled = false;
+  bonnets.count = 0;
+  group.add(bonnets);
   const tmp = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const one = new THREE.Vector3(1, 1, 1);
@@ -68,6 +91,13 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
   const up = new THREE.Vector3(0, 1, 0);
   let cullTimer = 0;
   const cull = (k: THREE.Vector3): void => {
+    let nb = 0;
+    for (const v of vendors) {
+      if (!v.bonnet || Math.hypot(v.x - k.x, v.z - k.z) > VISIBLE) continue;
+      bonnets.setMatrixAt(nb++, tmp.compose(p.set(v.x + Math.sin(v.rot) * 0.03, 1.6, v.z + Math.cos(v.rot) * 0.03), q.setFromAxisAngle(up, v.rot), one));
+    }
+    bonnets.count = nb;
+    bonnets.instanceMatrix.needsUpdate = true;
     for (const mm of meshes) {
       let n = 0;
       for (const v of [...mm.list, ...mm.extra]) {
@@ -124,6 +154,9 @@ export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBa
         mm.im.dispose();
       }
       mat.dispose();
+      bonnetGeo.dispose();
+      bonnetMat.dispose();
+      bonnets.dispose();
       for (const n of npcs)
         n.object.traverse((o) => {
           const sm = o as THREE.SkinnedMesh;

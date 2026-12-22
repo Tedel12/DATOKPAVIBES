@@ -1,14 +1,53 @@
-// Lumières : soleil directionnel (ombre 1024 px qui suit Koffi) + lumière hémisphérique.
+// Lumières et nuit qui tombe (section 8) : 3 vraies lumières au plus
+// (soleil puis lune, hémisphérique, une lumière chaude autour de Koffi ou sa lampe frontale).
 import * as THREE from 'three';
 import type { QualitySettings } from '../core/quality';
+import type { Sky } from './sky';
+
+interface Key {
+  at: number;
+  top: string;
+  horizon: string;
+  sun: string;
+  sunI: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiI: number;
+  fog: string;
+  near: number;
+  far: number;
+  exposure: number;
+  /** Élévation du soleil / de la lune (0 = horizon). */
+  elev: number;
+}
+
+// 18h, 19h, 20h, 21h, 22h.
+const KEYS: Key[] = [
+  { at: 0, top: '#5a78b8', horizon: '#ffb36b', sun: '#ffbe7a', sunI: 2.6, hemiSky: '#ffd9b0', hemiGround: '#6b4f3a', hemiI: 1.1, fog: '#e8a77a', near: 30, far: 105, exposure: 1.05, elev: 0.32 },
+  { at: 0.25, top: '#3b3f8f', horizon: '#ff8a7a', sun: '#ff7f50', sunI: 1.3, hemiSky: '#c9a0c8', hemiGround: '#4a3550', hemiI: 0.85, fog: '#b07a9a', near: 26, far: 95, exposure: 1.1, elev: 0.08 },
+  { at: 0.5, top: '#141a45', horizon: '#3a2f6b', sun: '#8fa8ff', sunI: 0.45, hemiSky: '#4a5a9a', hemiGround: '#2a2030', hemiI: 0.55, fog: '#2a2850', near: 20, far: 78, exposure: 1.2, elev: 0.55 },
+  { at: 0.75, top: '#070a22', horizon: '#1d1a3d', sun: '#7f96e6', sunI: 0.3, hemiSky: '#34407a', hemiGround: '#1a1424', hemiI: 0.42, fog: '#15142e', near: 14, far: 58, exposure: 1.25, elev: 0.6 },
+  { at: 1, top: '#04061a', horizon: '#141230', sun: '#7f96e6', sunI: 0.28, hemiSky: '#2c3670', hemiGround: '#140f1c', hemiI: 0.4, fog: '#100f26', near: 12, far: 54, exposure: 1.25, elev: 0.6 },
+];
+
+const ca = new THREE.Color();
+const cb = new THREE.Color();
+const mix = (a: string, b: string, t: number): THREE.Color => ca.set(a).lerp(cb.set(b), t);
 
 export class Lights {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
-  /** Direction vers le soleil. */
+  /** Lumière chaude qui suit Koffi la nuit (les ampoules alentour), ou la lampe frontale. */
+  readonly glow: THREE.SpotLight;
   readonly sunDir = new THREE.Vector3(-0.8, 0.32, 0.35).normalize();
+  /** 0 = jour, 1 = pleine nuit. */
+  night = 0;
+  headlamp = false;
 
-  constructor(scene: THREE.Scene, q: QualitySettings) {
+  constructor(
+    private scene: THREE.Scene,
+    q: QualitySettings,
+  ) {
     this.hemi = new THREE.HemisphereLight('#ffd9b0', '#6b4f3a', 1.1);
     scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffbe7a', 2.6);
@@ -22,11 +61,64 @@ export class Lights {
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
     scene.add(this.sun, this.sun.target);
+    this.glow = new THREE.SpotLight('#ffc978', 0, 16, Math.PI / 2.2, 0.8, 1.4);
+    scene.add(this.glow, this.glow.target);
   }
 
-  /** L'ombre suit Koffi : la lumière se place dans la direction du soleil, autour de lui. */
-  follow(p: THREE.Vector3): void {
+  /** f : avancement de la soirée (0 = 18h, 1 = 22h). */
+  setTime(f: number, sky: Sky, renderer: THREE.WebGLRenderer): void {
+    let i = 0;
+    while (i < KEYS.length - 2 && f > KEYS[i + 1].at) i++;
+    const a = KEYS[i];
+    const b = KEYS[i + 1];
+    const t = Math.min(1, Math.max(0, (f - a.at) / (b.at - a.at)));
+    const lerp = (x: number, y: number): number => x + (y - x) * t;
+    // Le soleil descend vers l'ouest ; à partir de 20h c'est la lune, plus haute, au sud-est.
+    const moon = Math.min(1, Math.max(0, (f - 0.38) / 0.12));
+    const elev = lerp(a.elev, b.elev);
+    const sunDir = new THREE.Vector3(-0.8, elev, 0.35);
+    const moonDir = new THREE.Vector3(0.45, elev, -0.6);
+    this.sunDir.copy(sunDir.lerp(moonDir, moon)).normalize();
+    this.sun.color.copy(mix(a.sun, b.sun, t));
+    this.sun.intensity = lerp(a.sunI, b.sunI) * (moon > 0 && moon < 1 ? 0.6 + Math.abs(moon - 0.5) * 0.8 : 1);
+    this.hemi.color.copy(mix(a.hemiSky, b.hemiSky, t));
+    this.hemi.groundColor.copy(mix(a.hemiGround, b.hemiGround, t));
+    this.hemi.intensity = lerp(a.hemiI, b.hemiI);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(mix(a.fog, b.fog, t));
+    fog.near = lerp(a.near, b.near);
+    fog.far = lerp(a.far, b.far) + (this.headlamp ? 14 : 0);
+    renderer.toneMappingExposure = lerp(a.exposure, b.exposure);
+    const top = mix(a.top, b.top, t).clone();
+    sky.set(top, mix(a.horizon, b.horizon, t).clone(), this.sunDir, moon);
+    this.night = Math.min(1, Math.max(0, (f - 0.12) / 0.4));
+    this.scene.environmentIntensity = 0.35 * (1 - this.night * 0.75);
+  }
+
+  /** L'ombre suit Koffi ; la lumière chaude (ou la lampe) le suit aussi. */
+  follow(p: THREE.Vector3, heading: number): void {
     this.sun.target.position.copy(p);
     this.sun.position.copy(p).addScaledVector(this.sunDir, 40);
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    if (this.headlamp) {
+      // Lampe frontale : faisceau depuis la tête vers l'avant.
+      this.glow.position.set(p.x, p.y + 1.65, p.z);
+      this.glow.target.position.set(p.x + fx * 8, 0, p.z + fz * 8);
+      this.glow.angle = Math.PI / 5;
+      this.glow.penumbra = 0.6;
+      this.glow.distance = 26;
+      this.glow.color.set('#fff4dc');
+      this.glow.intensity = this.night * 90;
+    } else {
+      // Halo chaud des ampoules autour de Koffi.
+      this.glow.position.set(p.x - fx * 1, p.y + 4, p.z - fz * 1);
+      this.glow.target.position.set(p.x + fx * 2, 0, p.z + fz * 2);
+      this.glow.angle = Math.PI / 2.4;
+      this.glow.penumbra = 0.9;
+      this.glow.distance = 14;
+      this.glow.color.set('#ffc978');
+      this.glow.intensity = this.night * 38;
+    }
   }
 }

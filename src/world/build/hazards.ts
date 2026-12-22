@@ -63,7 +63,7 @@ function arrowGeometry(): THREE.BufferGeometry {
 
 export interface HazardsView {
   group: THREE.Group;
-  update(dt: number, koffi: THREE.Vector3): void;
+  update(dt: number, koffi: THREE.Vector3, night: number): void;
   /** Positions monde des têtes des vendeuses insistantes (pour les bulles). */
   vendeuseHeads(): THREE.Vector3[];
   dispose(): void;
@@ -104,10 +104,33 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
   // Zems et flèches d'alerte sur leur voie.
   const zemGeo = zemGeometry();
   const zemMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  // Phare : halo additif et faisceau au sol, visibles la nuit.
+  const glowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const beamGeo = new THREE.BufferGeometry();
+  beamGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.04, 0.7, -2.2, 0.04, 9, 2.2, 0.04, 9], 3));
+  beamGeo.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 0.85, 0, 0, 0, 0, 0, 0], 3));
+  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
+  const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: '#fff4c2', blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
+  own.push(glowTex, beamGeo, beamMat, glowMat);
   const zemMeshes = o.zems.zems.map(() => {
     const m = new THREE.Mesh(zemGeo, zemMat);
     m.castShadow = true;
     m.visible = false;
+    const glow = new THREE.Sprite(glowMat);
+    glow.position.set(0, 0.9, 0.75);
+    glow.scale.setScalar(1.6);
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    m.add(glow, beam);
     group.add(m);
     return m;
   });
@@ -138,8 +161,10 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
 
   return {
     group,
-    update(dt, k) {
+    update(dt, k, night) {
       t += dt;
+      glowMat.opacity = 0.25 + night * 0.75;
+      beamMat.opacity = night * 0.8;
       // Zems et alertes.
       let n = 0;
       o.zems.zems.forEach((z, i) => {
