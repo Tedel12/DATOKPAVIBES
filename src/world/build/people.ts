@@ -1,0 +1,121 @@
+// Les gens du marché : vendeuses figées derrière les étals (instanciées, 1 draw call par variante)
+// et passants animés près de Koffi.
+import * as THREE from 'three';
+import { mulberry32 } from '../../core/rng';
+import { AnimationBank, bakePose, createNpc, crowdMaterial, randomLook, type CharacterBase, type Look, type NpcView } from '../../assets/characters';
+import type { Crowd } from '../../entities/crowd';
+import type { Market } from '../generator';
+import { DIRS, cellCenter } from '../grid';
+
+const VISIBLE = 38;
+
+interface Vendor {
+  x: number;
+  z: number;
+  rot: number;
+  variant: number;
+  look: Look;
+}
+
+export interface PeopleView {
+  group: THREE.Group;
+  update(dt: number, koffi: THREE.Vector3): void;
+  dispose(): void;
+}
+
+export function buildPeople(m: Market, bases: CharacterBase[], bank: AnimationBank, crowd: Crowd, looks: Look[]): PeopleView {
+  const rng = mulberry32(m.seed ^ 0xface);
+  const group = new THREE.Group();
+
+  // ---------- Vendeuses : derrière la table d'un étal sur deux ----------
+  const vendors: Vendor[] = [];
+  for (const s of m.stalls) {
+    if (s.face < 0 || !rng.chance(0.5)) continue;
+    const [dx, dy] = DIRS[s.face];
+    const rot = Math.atan2(dx, dy);
+    vendors.push({
+      x: cellCenter(s.x) - dx * 0.45 + (rng.next() - 0.5) * 0.5 * dy,
+      z: cellCenter(s.y) - dy * 0.45 + (rng.next() - 0.5) * 0.5 * dx,
+      rot: rot + (rng.next() - 0.5) * 0.5,
+      variant: rng.int(0, bases.length - 1),
+      look: randomLook(rng),
+    });
+  }
+  const idle = bank.get('Idle');
+  const mat = crowdMaterial();
+  const meshes = bases.map((b, v) => {
+    const geo = bakePose(b, idle, 0.3 + v * 0.37);
+    const count = vendors.filter((x) => x.variant === v).length || 1;
+    const iSkin = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    const iTop = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    const iBottom = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    geo.setAttribute('iSkin', iSkin);
+    geo.setAttribute('iTop', iTop);
+    geo.setAttribute('iBottom', iBottom);
+    const im = new THREE.InstancedMesh(geo, mat, count);
+    im.count = 0;
+    im.frustumCulled = false;
+    group.add(im);
+    return { im, iSkin, iTop, iBottom, list: vendors.filter((x) => x.variant === v) };
+  });
+  const tmp = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  const p = new THREE.Vector3();
+  const c = new THREE.Color();
+  const up = new THREE.Vector3(0, 1, 0);
+  let cullTimer = 0;
+  const cull = (k: THREE.Vector3): void => {
+    for (const mm of meshes) {
+      let n = 0;
+      for (const v of mm.list) {
+        if (Math.hypot(v.x - k.x, v.z - k.z) > VISIBLE) continue;
+        mm.im.setMatrixAt(n, tmp.compose(p.set(v.x, 0, v.z), q.setFromAxisAngle(up, v.rot), one));
+        c.set(v.look.skin).toArray(mm.iSkin.array, n * 3);
+        c.set(v.look.top).toArray(mm.iTop.array, n * 3);
+        c.set(v.look.bottom).toArray(mm.iBottom.array, n * 3);
+        n++;
+      }
+      mm.im.count = n;
+      mm.im.instanceMatrix.needsUpdate = true;
+      mm.iSkin.needsUpdate = mm.iTop.needsUpdate = mm.iBottom.needsUpdate = true;
+    }
+  };
+
+  // ---------- Passants animés ----------
+  const npcs: NpcView[] = crowd.walkers.map((w) => {
+    const npc = createNpc(bases[w.variant], bank, looks[w.look]);
+    group.add(npc.object);
+    return npc;
+  });
+
+  return {
+    group,
+    update(dt, k) {
+      cullTimer -= dt;
+      if (cullTimer <= 0) {
+        cullTimer = 0.5;
+        cull(k);
+      }
+      crowd.walkers.forEach((w, i) => {
+        const o = npcs[i].object;
+        o.position.set(w.x, 0, w.z);
+        o.rotation.y = w.heading;
+        npcs[i].update(dt, w.speed);
+      });
+    },
+    dispose() {
+      for (const mm of meshes) {
+        mm.im.geometry.dispose();
+        mm.im.dispose();
+      }
+      mat.dispose();
+      for (const n of npcs)
+        n.object.traverse((o) => {
+          const sm = o as THREE.SkinnedMesh;
+          // Le matériau est partagé avec la base : seule la géométrie clonée est libérée.
+          if (sm.isSkinnedMesh) sm.geometry.dispose();
+        });
+    },
+  };
+}

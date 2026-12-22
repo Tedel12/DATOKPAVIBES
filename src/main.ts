@@ -4,11 +4,13 @@ import './ui/styles.css';
 import { Input } from './core/input';
 import { startLoop } from './core/loop';
 import { FpsMeter, settingsFor } from './core/quality';
-import { randomSeed } from './core/rng';
+import { mulberry32, randomSeed } from './core/rng';
 import { loadSave, writeSave } from './core/save';
 import { loadGltf, loadTexture, loadedBytes } from './assets/loader';
-import { AnimationBank, createKoffi } from './assets/characters';
-import { createPlayer, stepPlayer, type PlayerState } from './entities/player';
+import { AnimationBank, createKoffi, prepareBase, randomLook, type CharacterBase, type Look } from './assets/characters';
+import { Crowd } from './entities/crowd';
+import { buildPeople, type PeopleView } from './world/build/people';
+import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, DEFAULT_OPTIONS } from './game/state';
 import { formatClock, isRush } from './game/clock';
 import { pickupPoint } from './game/orders';
@@ -58,16 +60,20 @@ async function boot(): Promise<void> {
   const lights = new Lights(scene, q);
   sky.set('#5a78b8', '#ffb36b', lights.sunDir);
 
-  const [koffiGltf, kitGltf, steel, steelNormal, itemAtlas] = await Promise.all([
+  const [koffiGltf, kitGltf, steel, steelNormal, itemAtlas, ...peopleGltf] = await Promise.all([
     loadGltf('koffi'),
     loadGltf('kit'),
     loadTexture('steel-color', quality),
     loadTexture('steel-normal', quality, false),
     makeItemAtlas(),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadGltf(`p${i}`)),
   ]);
+  const peopleBases: CharacterBase[] = peopleGltf.map((g) => prepareBase(g));
+  const lookRng = mulberry32(99);
+  const looks: Look[] = Array.from({ length: 16 }, () => randomLook(lookRng));
   const kit = kenneyPieces(kitGltf);
   const bank = new AnimationBank(koffiGltf);
-  const koffi = createKoffi(koffiGltf, bank);
+  const koffi = createKoffi(prepareBase(koffiGltf), bank);
   scene.add(koffi.object);
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);
   const pathLine = new PathLine();
@@ -85,6 +91,8 @@ async function boot(): Promise<void> {
   let market: Market;
   let view: MarketView | null = null;
   let exits: ExitsView | null = null;
+  let people: PeopleView | null = null;
+  let crowd: Crowd;
   let game: Game;
   let player: PlayerState;
   let running = false;
@@ -111,6 +119,10 @@ async function boot(): Promise<void> {
       scene.remove(exits.group);
       exits.dispose();
     }
+    if (people) {
+      scene.remove(people.group);
+      people.dispose();
+    }
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
@@ -125,6 +137,9 @@ async function boot(): Promise<void> {
     const heading = Math.atan2(dx, dy);
     player = createPlayer(cellCenter(market.start.x), cellCenter(market.start.y), heading);
     prev.set(player.x, player.z);
+    crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.level === 'high' ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
+    people = buildPeople(market, peopleBases, bank, crowd, looks);
+    scene.add(people.group);
     tpc.yaw = heading;
     tpc.snap();
     sprintLeft = sprintCool = 0;
@@ -275,6 +290,8 @@ async function boot(): Promise<void> {
       if (sprintCool > 0) sprintCool -= dt;
       const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.opts.speed / 5);
       stepPlayer(player, st.move, tpc.yaw, dt, market.cells, mul);
+      crowd.update(dt, player.x, player.z);
+      if (crowd.pushOut(player)) resolveCircle(player, market.cells);
       game.update(dt, player.x, player.z);
     },
     (alpha, frameDt) => {
@@ -288,13 +305,14 @@ async function boot(): Promise<void> {
       koffi.object.position.copy(pos);
       koffi.object.rotation.y = player.heading;
       koffi.update(frameDt, live ? speed : 0, dh / Math.max(frameDt, 1e-3));
-      tpc.update(frameDt, pos, player.heading, speed, input.takeCamDelta(), input.state.sinceCam, market.cells);
+      tpc.update(frameDt, pos, player.heading, speed, input.takeCamDelta(), input.state.sinceCam, market.cells, input.state.move.x);
       if (shake > 0) {
         shake = Math.max(0, shake - frameDt);
         tpc.camera.position.x += (Math.random() - 0.5) * shake * 0.5;
         tpc.camera.position.y += (Math.random() - 0.5) * shake * 0.5;
       }
       view!.update(frameDt, tpc.camera.position, pos);
+      people!.update(dt, pos);
       if (live) {
         guideTimer -= dt;
         if (guideTimer <= 0) {

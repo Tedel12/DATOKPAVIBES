@@ -11,12 +11,13 @@ import {
   prune,
   weld,
   meshopt,
+  simplify,
   resample,
   textureCompress,
   mergeDocuments,
   unpartition,
 } from '@gltf-transform/functions';
-import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,6 +29,7 @@ fs.mkdirSync(`${OUT}/tex/low`, { recursive: true });
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
+await MeshoptSimplifier.ready;
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
@@ -74,7 +76,11 @@ for (const [id, file] of Object.entries(CHARACTERS)) {
       a.dispose();
     }
   }
-  await doc.transform(dedup(), resample(), prune(), weld(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  // Les gens du marché sont simplifiés (~2 000 triangles), Koffi reste détaillé.
+  // Normales retirées : elles sont recalculées lissées au chargement, et elles bloquaient la simplification.
+  for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null);
+  const lod = id === 'koffi' ? [] : [simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.03, lockBorder: false })];
+  await doc.transform(dedup(), resample(), weld(), ...lod, prune(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(`${OUT}/${id}.glb`, doc);
 }
 

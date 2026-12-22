@@ -33,13 +33,15 @@ export class ThirdPersonCamera {
    * target : position de Koffi. heading : son orientation. speed : sa vitesse.
    * sinceCam : secondes depuis le dernier geste caméra du joueur.
    */
-  update(dt: number, target: THREE.Vector3, heading: number, speed: number, camDelta: number, sinceCam: number, cells: Uint8Array): void {
+  update(dt: number, target: THREE.Vector3, heading: number, speed: number, camDelta: number, sinceCam: number, cells: Uint8Array, sideInput = 0): void {
     this.yaw += camDelta;
-    // Recentrage doux dans le sens de la course après 1,5 s sans toucher.
-    if (sinceCam > 1.5 && speed > 1) {
+    // Recentrage doux dans le sens de la course après 1,5 s sans toucher,
+    // seulement quand le joueur pousse vers l'avant : sinon une diagonale tournerait en rond.
+    const forwardOnly = Math.max(0, 1 - Math.abs(sideInput) * 2.5);
+    if (sinceCam > 1.5 && speed > 1 && forwardOnly > 0) {
       let d = heading - this.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.yaw += d * Math.min(1, dt * 1.8 * Math.min(1, speed / 4));
+      this.yaw += d * Math.min(1, dt * 1.8 * Math.min(1, speed / 4) * forwardOnly);
     }
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
