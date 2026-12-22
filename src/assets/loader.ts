@@ -1,0 +1,38 @@
+// Chargement des assets : GLTFLoader + meshopt, textures WebP. Mesure du poids chargé.
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { Quality } from '../core/quality';
+
+const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader();
+const base = import.meta.env.BASE_URL;
+
+const cache = new Map<string, Promise<GLTF>>();
+export function loadGltf(name: string): Promise<GLTF> {
+  let p = cache.get(name);
+  if (!p) {
+    p = gltfLoader.loadAsync(`${base}assets/${name}.glb`);
+    cache.set(name, p);
+  }
+  return p;
+}
+
+export async function loadTexture(name: string, quality: Quality, srgb = true): Promise<THREE.Texture> {
+  const dir = quality === 'low' ? 'tex/low/' : 'tex/';
+  const t = await texLoader.loadAsync(`${base}assets/${dir}${name}.webp`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Poids total téléchargé (octets) d'après les entrées de performance du navigateur. */
+export function loadedBytes(): number {
+  let total = 0;
+  for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+    total += e.transferSize || e.encodedBodySize || 0;
+  }
+  return total;
+}

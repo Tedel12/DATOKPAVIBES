@@ -1,0 +1,364 @@
+// Assemblage 3D du marché à partir de la grille et du kit. Lit l'état, ne le modifie pas.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mulberry32 } from '../../core/rng';
+import type { QualitySettings } from '../../core/quality';
+import { ZONES, type ZoneId } from '../catalog';
+import { CELL, Cell, DIRS, GRID, HALF, cellCenter, idx, toCell } from '../grid';
+import type { Market } from '../generator';
+import { goodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
+import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, SIGN_TEXTS } from '../pagne-textures';
+
+export interface MarketTextures {
+  steel: THREE.Texture;
+  steelNormal: THREE.Texture;
+}
+
+export interface MarketView {
+  group: THREE.Group;
+  /** Efface les bâches entre la caméra et Koffi. */
+  update(dt: number, cam: THREE.Vector3, target: THREE.Vector3): void;
+  dispose(): void;
+}
+
+const FACADE_TYPES = ['building-a', 'building-b', 'building-c', 'building-d', 'building-e', 'building-f', 'building-g', 'building-h'];
+const FACADE_TINTS = ['#e9c07a', '#f2a7a0', '#9ccbe8', '#a8dcc8', '#f3e1c0', '#e4b7d6', '#f6d38b'];
+const TARP_COLORS = ['#1c7ed6', '#f76707', '#1971c2', '#e03131', '#0ca678', '#fab005'];
+
+const tmpM = new THREE.Matrix4();
+const tmpQ = new THREE.Quaternion();
+const tmpS = new THREE.Vector3();
+const tmpP = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+function compose(x: number, y: number, z: number, rotY: number, s = 1): THREE.Matrix4 {
+  tmpQ.setFromAxisAngle(UP, rotY);
+  tmpS.set(s, s, s);
+  tmpP.set(x, y, z);
+  return tmpM.compose(tmpP, tmpQ, tmpS);
+}
+
+/** Rotation Y pour que la face +z regarde la direction DIRS[d]. */
+const faceRot = (d: number): number => Math.atan2(DIRS[d][0], DIRS[d][1]);
+
+/** Matériau dont l'opacité vient d'un attribut par instance (aFade). */
+function fadeMaterial(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ ...params, transparent: true });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFade;\nvarying float vFade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= vFade;');
+  };
+  return mat;
+}
+
+export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings): MarketView {
+  const rng = mulberry32(m.seed ^ 0xbeef);
+  const group = new THREE.Group();
+  const disposables: { dispose(): void }[] = [];
+  const own = <T extends { dispose(): void }>(o: T): T => {
+    disposables.push(o);
+    return o;
+  };
+  const shadows = q.shadows;
+
+  // ---------- Sol ----------
+  const groundTex = own(makeGroundTexture(m, q.groundSize));
+  const ground = new THREE.Mesh(
+    own(new THREE.PlaneGeometry(GRID * CELL, GRID * CELL).rotateX(-Math.PI / 2)),
+    own(new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95 })),
+  );
+  ground.receiveShadow = shadows;
+  group.add(ground);
+  // Terrain autour du marché (rues, terre), simple.
+  const outer = new THREE.Mesh(
+    own(new THREE.RingGeometry(HALF * 1.2, 260, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2)),
+    own(new THREE.MeshLambertMaterial({ color: '#7d6a58' })),
+  );
+  outer.scale.setScalar(1);
+  outer.position.y = -0.02;
+  group.add(outer);
+  const apron = new THREE.Mesh(
+    own(new THREE.PlaneGeometry(HALF * 2 + 40, HALF * 2 + 40).rotateX(-Math.PI / 2)),
+    own(new THREE.MeshLambertMaterial({ color: '#857261' })),
+  );
+  apron.position.y = -0.03;
+  group.add(apron);
+
+  // ---------- Étals ----------
+  const wood = own(makeWoodTexture());
+  const tarpTex = own(makeTarpTexture());
+  const stalls = m.stalls;
+  const frame = new THREE.InstancedMesh(
+    own(stallFrameGeometry()),
+    own(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.9 })),
+    stalls.length,
+  );
+  const roofGeo = own(stallRoofGeometry());
+  const tarpIdx: number[] = [];
+  const steelIdx: number[] = [];
+  const rot: number[] = [];
+  stalls.forEach((s, k) => {
+    const r = s.face >= 0 ? faceRot(s.face) : rng.int(0, 3) * (Math.PI / 2);
+    rot.push(r);
+    frame.setMatrixAt(k, compose(cellCenter(s.x), 0, cellCenter(s.y), r));
+    frame.setColorAt(k, new THREE.Color().setHSL(0.08, 0.2, 0.75 + rng.next() * 0.25));
+    (s.face >= 0 && rng.chance(0.78) ? tarpIdx : steelIdx).push(k);
+  });
+  frame.castShadow = shadows;
+  frame.receiveShadow = shadows;
+  group.add(frame);
+
+  const tarps = new THREE.InstancedMesh(roofGeo, own(new THREE.MeshStandardMaterial({ map: tarpTex, roughness: 0.85, side: THREE.DoubleSide })), tarpIdx.length);
+  tarpIdx.forEach((k, j) => {
+    const s = stalls[k];
+    tarps.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
+    const zc = new THREE.Color(ZONES.find((z) => z.id === s.zone)!.color);
+    const c = rng.chance(0.75) ? zc : new THREE.Color(rng.pick(TARP_COLORS));
+    tarps.setColorAt(j, c.offsetHSL(0, 0, (rng.next() - 0.5) * 0.08));
+  });
+  tarps.castShadow = shadows;
+  group.add(tarps);
+
+  const steelMat = own(
+    new THREE.MeshStandardMaterial({ map: tex.steel, normalMap: q.level === 'high' ? tex.steelNormal : null, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }),
+  );
+  const steel = new THREE.InstancedMesh(roofGeo, steelMat, steelIdx.length);
+  steelIdx.forEach((k, j) => {
+    const s = stalls[k];
+    steel.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k]));
+    steel.setColorAt(j, new THREE.Color().setHSL(0.07, 0.35, 0.55 + rng.next() * 0.3));
+  });
+  steel.castShadow = shadows;
+  group.add(steel);
+
+  // Marchandises par zone (une instance par étal).
+  const goodsMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  const kinds: (ZoneId | 'reserve')[] = [...ZONES.map((z) => z.id), 'reserve'];
+  for (const kind of kinds) {
+    const list = stalls.map((s, k) => [s, k] as const).filter(([s]) => (kind === 'reserve' ? s.face < 0 : s.face >= 0 && s.zone === kind));
+    if (!list.length) continue;
+    const goods = new THREE.InstancedMesh(own(goodsGeometry(kind, 1)), goodsMat, list.length);
+    list.forEach(([s, k], j) => goods.setMatrixAt(j, compose(cellCenter(s.x), 0, cellCenter(s.y), rot[k])));
+    goods.castShadow = shadows;
+    group.add(goods);
+  }
+
+  // ---------- Bâches au-dessus des allées (s'effacent devant la caméra) ----------
+  const overheadGeo = own(new THREE.PlaneGeometry(CELL * 1.04, CELL * 1.04, 2, 2).rotateX(-Math.PI / 2));
+  {
+    const p = overheadGeo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.1 && Math.abs(p.getZ(i)) < 0.1) p.setY(i, -0.18);
+    overheadGeo.computeVertexNormals();
+  }
+  const fade = new Float32Array(m.overhead.length).fill(1);
+  const fadeTarget = new Float32Array(m.overhead.length).fill(1);
+  overheadGeo.setAttribute('aFade', new THREE.InstancedBufferAttribute(fade, 1));
+  const overhead = new THREE.InstancedMesh(overheadGeo, own(fadeMaterial({ map: tarpTex, roughness: 0.9, side: THREE.DoubleSide })), m.overhead.length);
+  const overheadAt = new Int32Array(GRID * GRID).fill(-1);
+  const patchColor = new Map<number, THREE.Color>();
+  m.overhead.forEach((c, j) => {
+    const x = c % GRID;
+    const y = (c / GRID) | 0;
+    overheadAt[c] = j;
+    overhead.setMatrixAt(j, compose(cellCenter(x), 3 + rng.next() * 0.15, cellCenter(y), 0));
+    const key = Math.floor(y / 4) * 10 + Math.floor(x / 4);
+    if (!patchColor.has(key)) patchColor.set(key, new THREE.Color(rng.pick(TARP_COLORS)));
+    overhead.setColorAt(j, patchColor.get(key)!);
+  });
+  overhead.castShadow = shadows;
+  overhead.renderOrder = 2;
+  group.add(overhead);
+
+  // ---------- Façades autour du marché ----------
+  const placements: { x: number; z: number; rot: number }[] = [];
+  const exitCells = new Set(m.exits.flatMap((e) => e.cells));
+  for (let t = 0; t < GRID; t += 2) {
+    const blocked = (a: number, b: number): boolean => exitCells.has(a) || exitCells.has(b);
+    const along = cellCenter(t) + CELL / 2;
+    if (!blocked(idx(t, 0), idx(t + 1, 0))) placements.push({ x: along, z: -HALF, rot: 0 });
+    if (!blocked(idx(t, GRID - 1), idx(t + 1, GRID - 1))) placements.push({ x: along, z: HALF, rot: Math.PI });
+    if (!blocked(idx(0, t), idx(0, t + 1))) placements.push({ x: -HALF, z: along, rot: Math.PI / 2 });
+    if (!blocked(idx(GRID - 1, t), idx(GRID - 1, t + 1))) placements.push({ x: HALF, z: along, rot: -Math.PI / 2 });
+  }
+  const byType = new Map<string, { x: number; z: number; rot: number; s: number }[]>();
+  for (const p of placements) {
+    const type = rng.pick(FACADE_TYPES);
+    if (!byType.has(type)) byType.set(type, []);
+    byType.get(type)!.push({ ...p, s: 4.5 + rng.next() * 0.6 });
+  }
+  const signsGeo: THREE.BufferGeometry[] = [];
+  for (const [type, list] of byType) {
+    const piece = kit.get(type);
+    if (!piece) continue;
+    const im = new THREE.InstancedMesh(piece.geometry, piece.material, list.length);
+    list.forEach((p, j) => {
+      // Recul : la façade avant tombe au bord intérieur de la rangée de murs.
+      const back = -CELL + 0.47 * p.s;
+      const nx = Math.sin(p.rot);
+      const nz = Math.cos(p.rot);
+      const px = p.x - nx * back;
+      const pz = p.z - nz * back;
+      im.setMatrixAt(j, compose(px, 0, pz, p.rot, p.s));
+      im.setColorAt(j, new THREE.Color(rng.pick(FACADE_TINTS)));
+      // Enseigne peinte sur une façade sur trois.
+      if (rng.chance(0.4)) {
+        const k = rng.int(0, SIGN_TEXTS.length - 1);
+        const g = new THREE.PlaneGeometry(3.2, 0.8);
+        const uv = g.getAttribute('uv');
+        const u0 = (k % 2) * 0.5;
+        const v0 = 1 - (Math.floor(k / 2) + 1) * 0.25;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.5, v0 + uv.getY(i) * 0.25);
+        g.rotateY(p.rot);
+        g.translate(p.x + nx * (CELL + 0.06), 2.6 + rng.next() * 0.5, p.z + nz * (CELL + 0.06));
+        signsGeo.push(g);
+      }
+    });
+    im.castShadow = false;
+    im.receiveShadow = shadows;
+    group.add(im);
+  }
+  if (signsGeo.length) {
+    const atlas = own(makeSignAtlas());
+    const signs = new THREE.Mesh(own(mergeGeometries(signsGeo)!), own(new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.8 })));
+    group.add(signs);
+  }
+
+  // Immeubles lointains en silhouettes simples.
+  const far = ['building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c', 'building-skyscraper-d', 'building-skyscraper-e'];
+  for (const type of far) {
+    const piece = kit.get(type);
+    if (!piece) continue;
+    const n = 5;
+    const im = new THREE.InstancedMesh(piece.geometry, piece.material, n);
+    for (let j = 0; j < n; j++) {
+      const a = rng.next() * Math.PI * 2;
+      const d = 75 + rng.next() * 45;
+      im.setMatrixAt(j, compose(Math.cos(a) * d, 0, Math.sin(a) * d, rng.next() * 6, 5 + rng.next() * 3));
+      im.setColorAt(j, new THREE.Color('#b8b4c8'));
+    }
+    group.add(im);
+  }
+
+  // Arbres près des sorties.
+  const tree = kit.get('tree-large');
+  if (tree) {
+    const pts: THREE.Matrix4[] = [];
+    for (const e of m.exits) {
+      const [dx, dy] = DIRS[e.inward];
+      for (const side of [-1, 1]) {
+        const ox = dy !== 0 ? side * 4.5 : 0;
+        const oz = dx !== 0 ? side * 4.5 : 0;
+        pts.push(compose(cellCenter(e.x) - dx * 5 + ox, 0, cellCenter(e.y) - dy * 5 + oz, rng.next() * 6, 7 + rng.next() * 2).clone());
+      }
+    }
+    const im = new THREE.InstancedMesh(tree.geometry, tree.material, pts.length);
+    pts.forEach((mm, j) => im.setMatrixAt(j, mm));
+    group.add(im);
+  }
+
+  // ---------- Poteaux électriques et câbles le long des artères ----------
+  const poleGeo = own(
+    (() => {
+      const pole = new THREE.CylinderGeometry(0.09, 0.12, 6.5, 6).translate(0, 3.25, 0);
+      const bar = new THREE.BoxGeometry(1.3, 0.08, 0.08).translate(0, 6.1, 0);
+      return mergeSimple([pole, bar]);
+    })(),
+  );
+  const poles: THREE.Vector3[] = [];
+  for (const a of m.arteries) {
+    for (let t = 3; t < GRID - 2; t += 5) {
+      // Sur le bord de l'artère, côté étals.
+      const along = cellCenter(t);
+      const edge = cellCenter(a.at) - CELL / 2 - 0.15;
+      const ci = a.axis === 'x' ? idx(a.at - 1, t) : idx(t, a.at - 1);
+      if (m.cells[ci] !== Cell.Stall) continue;
+      poles.push(a.axis === 'x' ? new THREE.Vector3(edge, 0, along) : new THREE.Vector3(along, 0, edge));
+    }
+  }
+  if (poles.length) {
+    const im = new THREE.InstancedMesh(poleGeo, own(new THREE.MeshLambertMaterial({ color: '#6b6158' })), poles.length);
+    poles.forEach((p, j) => im.setMatrixAt(j, compose(p.x, 0, p.z, 0)));
+    group.add(im);
+  }
+  // Câbles qui pendent : entre poteaux voisins et en travers du marché, d'une façade à l'autre.
+  const wirePts: number[] = [];
+  const sag = (a: THREE.Vector3, b: THREE.Vector3, drop: number): void => {
+    const N = 10;
+    for (let i = 0; i < N; i++) {
+      for (const t of [i / N, (i + 1) / N]) {
+        wirePts.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(Math.PI * t) * drop, a.z + (b.z - a.z) * t);
+      }
+    }
+  };
+  for (let i = 0; i + 1 < poles.length; i++) {
+    const a = poles[i];
+    const b = poles[i + 1];
+    if (a.distanceTo(b) > 12) continue;
+    for (const off of [-0.5, 0, 0.5]) {
+      const dx = Math.abs(a.x - b.x) < 0.01 ? off : 0;
+      const dz = dx === 0 ? off : 0;
+      sag(new THREE.Vector3(a.x + dx, 6.1, a.z + dz), new THREE.Vector3(b.x + dx, 6.1, b.z + dz), 0.5);
+    }
+  }
+  for (let k = 0; k < 14; k++) {
+    const t1 = -HALF + 6 + rng.next() * (HALF * 2 - 12);
+    const t2 = t1 + (rng.next() - 0.5) * 30;
+    const h1 = 4.5 + rng.next() * 1.2;
+    const h2 = 4.5 + rng.next() * 1.2;
+    if (k % 2) sag(new THREE.Vector3(-HALF + CELL, h1, t1), new THREE.Vector3(HALF - CELL, h2, t2), 1.6);
+    else sag(new THREE.Vector3(t1, h1, -HALF + CELL), new THREE.Vector3(t2, h2, HALF - CELL), 1.6);
+  }
+  const wires = new THREE.LineSegments(
+    own(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3))),
+    own(new THREE.LineBasicMaterial({ color: '#1f1b1a' })),
+  );
+  group.add(wires);
+
+  // ---------- Effacement des bâches entre caméra et Koffi ----------
+  const fadeAttr = overheadGeo.getAttribute('aFade') as THREE.InstancedBufferAttribute;
+  const update = (dt: number, cam: THREE.Vector3, target: THREE.Vector3): void => {
+    fadeTarget.fill(1);
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = target.x + (cam.x - target.x) * t;
+      const z = target.z + (cam.z - target.z) * t;
+      for (const [ox, oz] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) {
+        const cx = toCell(x + ox);
+        const cz = toCell(z + oz);
+        if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) continue;
+        const j = overheadAt[idx(cx, cz)];
+        if (j >= 0) fadeTarget[j] = 0.18;
+      }
+    }
+    let changed = false;
+    const k = Math.min(1, dt * 8);
+    for (let j = 0; j < fade.length; j++) {
+      const d = fadeTarget[j] - fade[j];
+      if (Math.abs(d) > 0.002) {
+        fade[j] += d * k;
+        changed = true;
+      }
+    }
+    if (changed) fadeAttr.needsUpdate = true;
+  };
+
+  return {
+    group,
+    update,
+    dispose() {
+      for (const d of disposables) d.dispose();
+      group.traverse((o) => {
+        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      });
+    },
+  };
+}
+
+function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+}
