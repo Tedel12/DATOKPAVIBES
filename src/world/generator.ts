@@ -72,6 +72,8 @@ export interface Market {
   /** Carrefours (cases centrales) où se tient un policier. */
   crossings: number[];
   doors: Door[];
+  /** Porte de la maison de Koffi (début de partie), jamais livrée. */
+  home: number;
   buildings: Building[];
   /** Cases d'immeuble non couvertes par un immeuble : petits bâtiments de remplissage. */
   fillers: number[];
@@ -481,6 +483,11 @@ function buildWorld(lm: LocalMarket, rng: Rng, seed: number): Market {
   for (let i = 0; i < N; i++) if (cells[i] === Cell.Building && !used[i]) fillers.push(i);
 
   const start = { x: lm.start.x + MO, y: lm.start.y + MO };
+  // Maison de Koffi : la porte la plus proche de la première sortie du marché.
+  const e0 = exits[0];
+  let home = 0;
+  for (let k = 1; k < doors.length; k++)
+    if (Math.hypot(doors[k].x - e0.x, doors[k].y - e0.y) < Math.hypot(doors[home].x - e0.x, doors[home].y - e0.y)) home = k;
   return {
     seed,
     cells,
@@ -498,6 +505,7 @@ function buildWorld(lm: LocalMarket, rng: Rng, seed: number): Market {
     roadCenter,
     crossings,
     doors,
+    home,
     buildings,
     fillers,
     streetOf,

@@ -13,6 +13,7 @@ import { OFFER_PRICE } from './entities/vendeuse';
 import { Obstacles } from './game/obstacles';
 import { ZemSystem } from './entities/zem';
 import { buildHazards, type HazardsView } from './world/build/hazards';
+import { buildBedroom } from './world/build/bedroom';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED } from './game/state';
@@ -89,7 +90,7 @@ async function boot(): Promise<void> {
     ['f1', 'f'], ['f2', 'f'], ['f3', 'f'], ['f4', 'f'], ['f5', 'f'], ['f6', 'f'],
     ['m1', 'm'], ['m2', 'm'], ['m3', 'm'], ['m4', 'm'], ['m5', 'm'], ['m6', 'm'],
   ];
-  const [koffiGltf, policeGltf, animsGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, ...castGltf] = await Promise.all([
+  const [koffiGltf, policeGltf, animsGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, propsGltf, ...castGltf] = await Promise.all([
     loadModel('koffi'),
     loadModel('police'),
     loadModel('anims'),
@@ -98,6 +99,7 @@ async function boot(): Promise<void> {
     loadTexture('steel-normal', quality, false),
     makeItemAtlas(),
     loadTexture('plaster-color', quality),
+    loadGltf('props'),
     ...CAST.map(([id]) => loadModel(`${id}_lod`)),
     ...CAST.map(([id]) => loadModel(`${id}_far`)),
   ]);
@@ -110,6 +112,17 @@ async function boot(): Promise<void> {
   const koffi = createKoffi(prepareBase(koffiGltf, 'koffi', 'm'), bank);
   koffi.setCosmetics(save.owned);
   scene.add(koffi.object);
+  // Chambre de Koffi : sous le sol, visible seulement pendant l'intro.
+  const bedroom = buildBedroom(propsGltf, plaster);
+  bedroom.group.position.set(0, -60, 0);
+  scene.add(bedroom.group);
+  /** Intro : assis au lit -> le téléphone sonne -> se lève -> va à la porte -> fondu -> devant chez lui. */
+  let intro: 'room' | 'standup' | 'walk' | null = null;
+  let introT = 0;
+  const fade = document.createElement('div');
+  fade.className = 'fade';
+  ui.appendChild(fade);
+  const introPos = new THREE.Vector3();
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);
   const pathLine = new PathLine();
   const confetti = new Confetti();
@@ -243,10 +256,16 @@ async function boot(): Promise<void> {
     }
     lights.headlamp = save.owned.includes('lampe');
     bindGameEvents();
-    const e0 = market.exits[0];
-    const [dx, dy] = DIRS[e0.inward];
-    const heading = Math.atan2(dx, dy);
-    player = createPlayer(cellCenter(market.start.x), cellCenter(market.start.y), heading);
+    // Koffi part de chez lui, sur le trottoir devant sa porte, dos à la maison.
+    const home = market.doors[market.home];
+    const hp = doorPoint(market, market.home);
+    const [hx, hy] = DIRS[home.face];
+    player = createPlayer(hp.x + hx * 0.8, hp.z + hy * 0.8, Math.atan2(hx, hy));
+    intro = 'room';
+    introT = 0;
+    bedroom.group.visible = true;
+    koffi.setOverride('SitYawn');
+    game.delayCall(4);
     prev.set(player.x, player.z);
     crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.rich ? 8 : 3, peopleBases.length, 1, player.x, player.z);
     people = buildPeople(market, peopleBases, farBases, peopleBases, bank, crowd, new Set(market.pushy));
@@ -258,7 +277,7 @@ async function boot(): Promise<void> {
     scene.add(traffic.group);
     bindObstacleEvents();
     hud.showHold(false);
-    tpc.yaw = heading;
+    tpc.yaw = player.heading;
     tpc.snap();
     sprintLeft = sprintCool = 0;
     koffi.setBagFill(0, game.opts.capacity);
@@ -303,6 +322,12 @@ async function boot(): Promise<void> {
     });
     game.events.on('phoneEnd', ({ order, accepted }) => {
       phone.hide();
+      // Intro : la première commande acceptée, Koffi se lève et part.
+      if (intro === 'room' && accepted) {
+        intro = 'standup';
+        introT = 0;
+        koffi.setOverride('Standup', false);
+      }
       if (!accepted) hud.toast(`${order.client} appellera quelqu'un d'autre`, 'small');
     });
     game.events.on('broke', ({ item, price }) => {
@@ -681,6 +706,8 @@ async function boot(): Promise<void> {
       if (game.atDoor) return `${iconSvg('gift', 20)}<span>Tu es chez <b>${o.client}</b> : appuie sur <b>Remettre (E)</b></span>`;
       return `${iconSvg('house', 20)}<span>Livraison : <b>${o.client}</b>, ${o.address}${routeLen ? ` · ${Math.round(routeLen / 10) * 10} m` : ''}</span><span class="obj-time ${left < 10 ? 'hurry' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>${game.orders.length > 1 ? `<small>+${game.orders.length - 1} après</small>` : ''}`;
     }
+    if (intro === 'room' && !game.offer) return `${iconSvg('house', 20)}<span>18 h, Koffi se réveille de sa sieste… le téléphone va sonner</span>`;
+    if (intro && !game.offer) return `${iconSvg('house', 20)}<span>Koffi part au marché acheter la commande</span>`;
     if (game.offer) return `${iconSvg('phone', 20)}<span>Le téléphone sonne ! Accepte (Y) ou refuse (N)</span>`;
     if (!game.orders.length) return `${iconSvg('phone', 20)}<span>Attends l'appel d'une cliente…</span>`;
     if (game.allReady) return `${iconSvg('check', 20)}<span>Tout est prêt : <b>sors du marché</b> pour livrer ${game.orders.length} commande${game.orders.length > 1 ? 's' : ''}</span>`;
@@ -726,10 +753,10 @@ async function boot(): Promise<void> {
       if (wayShown > 0) wayShown -= dt;
       const fx = obstacles.update(dt, game.t, player, game.neededItems());
       // Pendant la remise du sac, Koffi s'arrête face à la cliente.
-      const handing = game.handing > 0;
+      const handing = game.handing > 0 || intro !== null;
       if (fx.frozen || handing) player.vx = player.vz = 0;
       stepPlayer(player, fx.frozen || handing ? { x: 0, y: 0 } : st.move, tpc.yaw, dt, moveCells, mul * fx.speed, fx.grip);
-      if (handing && game.orders[0]) {
+      if (game.handing > 0 && game.orders[0]) {
         const d = doorPoint(market, game.orders[0].door);
         player.heading = Math.atan2(d.x - player.x, d.z - player.z);
       }
@@ -750,8 +777,43 @@ async function boot(): Promise<void> {
       lastHeading = player.heading;
       koffi.object.position.copy(pos);
       koffi.object.rotation.y = player.heading;
-      koffi.update(paused ? 0 : frameDt, live ? speed : 0, dh / Math.max(frameDt, 1e-3));
+      let introSpeed = 0;
+      if (intro) {
+        introT += dt;
+        const b = bedroom;
+        if (intro === 'standup' && introT > 2.2) {
+          intro = 'walk';
+          introT = 0;
+          koffi.setOverride(null);
+        }
+        // Assis au bord du lit, puis marche jusqu'à la porte.
+        const k = intro === 'walk' ? Math.min(1, introT / 2.4) : 0;
+        introPos.lerpVectors(b.seat, b.door, k);
+        koffi.object.position.copy(b.group.localToWorld(introPos));
+        koffi.object.rotation.y = intro === 'walk' ? Math.atan2(b.door.x - b.seat.x, b.door.z - b.seat.z) : b.seatHeading;
+        introSpeed = intro === 'walk' && k < 1 ? 1.3 : 0;
+        b.update(performance.now() / 1000);
+        if (intro === 'walk' && introT > 1.9) fade.classList.add('on');
+        if (intro === 'walk' && introT > 2.6) {
+          // Fondu au noir : Koffi est dehors, devant sa porte.
+          intro = null;
+          b.group.visible = false;
+          koffi.object.position.copy(pos);
+          koffi.object.rotation.y = player.heading;
+          tpc.yaw = player.heading;
+          tpc.snap();
+          setTimeout(() => fade.classList.remove('on'), 150);
+          hud.toast('En route pour le marché de Dantokpa !');
+          guideTimer = 0;
+        }
+      }
+      koffi.update(paused ? 0 : frameDt, live ? (intro ? introSpeed : speed) : 0, intro ? 0 : dh / Math.max(frameDt, 1e-3));
       tpc.update(frameDt, pos, player.heading, speed, input.takeCamDelta(), input.state.sinceCam, market.cells, input.state.move.x);
+      if (intro) {
+        // Caméra fixe dans la chambre.
+        tpc.camera.position.copy(bedroom.group.localToWorld(introPos.copy(bedroom.cam)));
+        tpc.camera.lookAt(bedroom.group.localToWorld(introPos.copy(bedroom.look)));
+      }
       if (shake > 0) {
         shake = Math.max(0, shake - frameDt);
         tpc.camera.position.x += (Math.random() - 0.5) * shake * 0.5;
@@ -800,7 +862,7 @@ async function boot(): Promise<void> {
       hud.update(game.score, formatClock(game.t), isRush(game.t), game.stars, game.combo, Math.max(0, sprintCool) / 5.5);
       cards.update(game.orders, game.trackedOrder()?.id ?? null, game.phase);
       const zems = obstacles.zems.zems.filter((z) => z.state !== 'idle').map((z) => ({ ...ZemSystem.pos(z), riding: z.state === 'ride' }));
-      if (live) zemAlert.update(tpc.camera, zems, player);
+      if (live && !intro) zemAlert.update(tpc.camera, zems, player);
       else zemAlert.hide();
       const movers: { x: number; z: number; kind: 'zem' | 'car' }[] = zems.map((z) => ({ x: z.x, z: z.z, kind: 'zem' as const }));
       for (const c of obstacles.traffic.cars) movers.push({ x: c.x, z: c.z, kind: 'car' });

@@ -209,7 +209,7 @@ export class AnimationBank {
       this.clips.set(c.name, c);
     }
   }
-  /** name : Idle, Walk, Run, Talk, Wave, Phone, Carry, Sit, SitYawn, StandUp. */
+  /** name : Idle, Walk, Run, Talk, Wave, Phone, Carry, Sit, SitYawn, Standup. */
   get(name: string, sex: Sex = 'm'): THREE.AnimationClip | undefined {
     const key = name.replace(/[A-Z]/g, (c: string, i: number) => (i ? '_' : '') + c.toLowerCase());
     return this.clips.get(`${sex}_${key}`) ?? this.clips.get(`m_${key}`) ?? this.clips.get(`f_${key}`);
@@ -572,11 +572,17 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   flap.position.y = 0.1;
   bagBody.add(flap);
   bagBody.castShadow = true;
-  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.018, 4, 20), new THREE.MeshStandardMaterial({ color: '#5c3d1e' }));
-  strap.rotation.y = Math.PI / 2;
-  strap.rotation.x = 0.7;
-  strap.scale.set(1, 1.25, 1);
-  strap.position.set(0.17, 0.32, 0);
+  // Bandoulière : boucle elliptique autour du buste, de la hanche droite à l'épaule gauche.
+  const loop = new THREE.CatmullRomCurve3(
+    Array.from({ length: 16 }, (_, k) => {
+      const a = (k / 16) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.15);
+    }),
+    true,
+  );
+  const strap = new THREE.Mesh(new THREE.TubeGeometry(loop, 32, 0.016, 4, true), new THREE.MeshStandardMaterial({ color: '#5c3d1e', roughness: 0.8 }));
+  strap.rotation.z = 0.9;
+  strap.position.set(0.2, 0.27, -0.01);
   bag.add(bagBody, strap);
   if (torso) {
     const tp = new THREE.Vector3();

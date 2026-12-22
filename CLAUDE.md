@@ -21,13 +21,15 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 `src/core` (loop, rng, input, events, save, quality) · `src/assets` (loader, characters) · `src/world` (grid, generator, pathfinding, catalog, kit, build/, pagne-textures) · `src/entities` · `src/game` · `src/render` · `src/audio` · `src/ui` · `tests/`.
 
 ## Assets disponibles (assets-src/, tous CC0)
-- Quaternius Ultimate Animated Characters (glTF, squelette commun 23 os, anims Idle/Walk/Run/PickUp/Death/StandUp…). Koffi = Casual_Male retexturé ; p1…p8 = variantes de foule.
+- Microsoft Rocketbox (MIT, clone partiel dans ~/Developer/Microsoft-Rocketbox) : `npm run assets:rocketbox` → `public/models/characters/` (koffi, police, f1-f6, m1-m6 en plein/_lod/_far + anims.glb). Squelette Bip01, 1 draw call par perso (atlas 2×2).
+- Mint free-3d-models (CC0, `assets-src/mint/`) : `npm run assets:props` → `public/assets/props.glb` (fruits, légumes, ustensiles, meubles).
+- Sketchfab CC BY 4.0 (street_shop, stone_atelier) : crédités, pas encore utilisés. Sources et licences : `assets-src/LICENCES.md` et écran Crédits.
 - Kenney City Kit Commercial / Roads / Suburban (atlas `colormap.png`) : façades, gratte-ciel, auvents, parasols, poteaux, câbles, arbres.
 - ambientCG CorrugatedSteel009 (tôle), Plaster003 (crépi).
 
 ## Provisoires à remplacer
 - Textures WebP au lieu de KTX2 (installer KTX-Software, `toktx`).
-- Étals, marchandises, cartons/bassines/sacs, poteaux, voitures, vélo, moto, policier (képi), faits en code.
+- Étals, marchandises (props Mint pas encore posés sur les étals), cartons/bassines/sacs, poteaux, voitures, vélo, moto, faits en code.
 - Textures Canvas : terre battue, bois usé, bâches, rouille, crépi abîmé, asphalte, pavés (pas de textures CC0 équivalentes dans assets-src).
 - Motifs de pagne dessinés dans le shader (pas de vraies textures de tissu).
 - Audio procédural (Web Audio) : musique, ambiance et effets à remplacer par de vrais sons libres.
@@ -54,3 +56,7 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 - Visuel (2026-12-22, demande « réalisme stylisé, fluide ») : AO précalculée (sommets des étals + ombres de contact au sol), ombres calées sur les texels, textures Canvas enrichies (bois usé, bâche délavée/déchirée, tôle rouillée, sol avec traces, crépi abîmé), variation par étal (UV, taille, inclinaison), bâches affaissées, parasols, accessoires instanciés, pagnes à motifs en shader, ciel (soleil bas, brume, nuages), poussière, post-traitement (bloom demi-résolution, étalonnage, vignette) en haute qualité, qualité auto bas/moyen/haut qui baisse en direct sous 32 FPS.
   - Non vérifié à l'œil par Claude (extension Chrome non connectée).
 - Boucle « tournées » (2026-12-22, retours utilisateur) : commandes uniquement au téléphone (lot de 3, 4 avec la boutique), achats au marché, chrono lancé à la sortie du marché, livraisons une par une (bandeau d'objectif, chemin vert, balise à la porte), puis retour pour la tournée suivante. Achats : raison affichée quand ça échoue ; vendeuse qui oriente ; bouton « Parler (T) » nommé. Étals : marchandises détaillées à moins de 16 m (2 variantes par zone), vendeuses animées dans le shader (buste, bras qui sert), clientes devant un étal sur trois. Correctifs : shader des pastilles (cause des achats invisibles), panneaux de zone à l'envers.
+- Livraison et Rocketbox (2026-12-22) : bouton Remettre (E) avec sac qui passe de Koffi à la cliente (elle attend devant sa porte, fait signe, bulle « Koffi, ici ! »), moto louée 500 F (M) si la cliente est à plus de 45 m, itinéraire vert et flèche de cap sur la mini-carte. Personnages Rocketbox à la place des Quaternius : figées instanciées en 2 niveaux (LOD < 14 m, lointain au-delà), recoloration en shader (teinte, pagne, échelle, foulard/casquette/bonnet). Premier chargement ≈ 5,4 Mo.
+  - Intro : Koffi se réveille dans sa chambre (pièce en code sous le sol, meubles Mint), le téléphone sonne, il accepte, se lève, sort ; fondu, il est devant sa maison (porte la plus proche de la 1re sortie, jamais livrée).
+  - Choix : conversion FBX en JS pur (FBXLoader + GLTFExporter dans Node), FBX2glTF refusé. Pas d'animation de chute Rocketbox : réactions procédurales.
+  - Points fragiles : orientation/échelle des props Mint (bornes recalées au chargement) ; animation « Standup » non vérifiée à l'œil (SwiftShader lent).

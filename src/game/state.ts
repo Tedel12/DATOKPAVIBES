@@ -397,6 +397,11 @@ export class Game {
     return this.orders.reduce((n, o) => n + o.items.filter((i) => !i.picked).reduce((m, i) => m + ITEM_BY_ID[i.id].price, 0), 0);
   }
 
+  /** Retarde le prochain appel (intro : Koffi se réveille d'abord). */
+  delayCall(s: number): void {
+    this.spawnIn = s;
+  }
+
   /** Koffi accepte la commande proposée au téléphone. */
   acceptOffer(): void {
     const o = this.offer;

@@ -80,3 +80,20 @@ describe('partie complète', () => {
     expect(g.stars).toBe(3);
   }, 30000);
 });
+
+describe('maison de Koffi', () => {
+  it('près de la première sortie et jamais adresse de livraison', async () => {
+    const { makeOrder, DistanceCache } = await import('../src/game/orders');
+    const { mulberry32 } = await import('../src/core/rng');
+    const m = generateMarket(7);
+    const e = m.exits[0];
+    expect(Math.hypot(m.doors[m.home].x - e.x, m.doors[m.home].y - e.y)).toBeLessThan(30);
+    const dc = new DistanceCache(m);
+    const rng = mulberry32(3);
+    const from = idx(m.start.x, m.start.y);
+    for (let i = 0; i < 300; i++) {
+      const o = makeOrder(i, rng, m, dc, from, (i % 10) / 10, 4, 5, 15000, true);
+      expect(o.door).not.toBe(m.home);
+    }
+  });
+});

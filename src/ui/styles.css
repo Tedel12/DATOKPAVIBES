@@ -324,3 +324,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .panel.credits li span { color: #555; }
 .panel.credits li a { color: var(--indigo); font-size: 12px; word-break: break-all; }
 .panel.credits pre { white-space: pre-wrap; font-size: 11px; background: #f4f1ea; padding: 8px; border-radius: 10px; }
+
+/* Fondu au noir (sortie de la chambre). */
+.fade {
+  position: fixed;
+  inset: 0;
+  background: #120c08;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  z-index: 50;
+}
+.fade.on {
+  opacity: 1;
+}

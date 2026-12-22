@@ -175,8 +175,10 @@ export function makeOrder(
     items.push(cheap);
     cost = ITEM_BY_ID[cheap].price;
   }
-  const near = m.doors.map((_, k) => k).filter((k) => m.doors[k].street === STREETS[0]);
-  const door = evening < 0.3 && near.length ? rng.pick(near) : rng.int(0, m.doors.length - 1);
+  const near = m.doors.map((_, k) => k).filter((k) => m.doors[k].street === STREETS[0] && k !== m.home);
+  let door = evening < 0.3 && near.length ? rng.pick(near) : rng.int(0, m.doors.length - 1);
+  // Jamais chez Koffi.
+  if (door === m.home) door = (door + 1) % m.doors.length;
   const len = orderPathLength(m, dc, from, items, door);
   // Les commandes par téléphone laissent un peu plus de marge (on vient de l'appeler).
   const limit = Math.round(orderTimeLimit(len, speed, evening) + (phone ? 6 : 0));
