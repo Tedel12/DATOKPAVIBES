@@ -21,6 +21,7 @@ import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
 import { buildCity, type CityView } from './world/build/city';
 import { buildTraffic, type TrafficView } from './world/build/traffic';
+import { ZemAlert } from './ui/zem-alert';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
 import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
@@ -95,6 +96,7 @@ async function boot(): Promise<void> {
   const hud = new Hud(ui);
   const cards = new OrderCards(hud.root);
   const minimap = new Minimap(hud.root);
+  const zemAlert = new ZemAlert(hud.root);
   const debug = new DebugPanel(ui);
   const fps = new FpsMeter();
 
@@ -521,6 +523,11 @@ async function boot(): Promise<void> {
 
       hud.update(game.score, formatClock(game.t), isRush(game.t), game.stars, game.combo, Math.max(0, sprintCool) / 5.5);
       cards.update(game.orders, game.trackedOrder()?.id ?? null);
+      const zems = obstacles.zems.zems.filter((z) => z.state !== 'idle').map((z) => ({ ...ZemSystem.pos(z), riding: z.state === 'ride' }));
+      if (live) zemAlert.update(tpc.camera, zems, player);
+      else zemAlert.hide();
+      const movers: { x: number; z: number; kind: 'zem' | 'car' }[] = zems.map((z) => ({ x: z.x, z: z.z, kind: 'zem' as const }));
+      for (const c of obstacles.traffic.cars) movers.push({ x: c.x, z: c.z, kind: 'car' });
       const tracked = game.trackedOrder();
       const ex = tracked ? market.exits.find((e) => e.id === tracked.exit)! : null;
       minimap.draw(
@@ -530,6 +537,7 @@ async function boot(): Promise<void> {
         tpc.yaw,
         mapTargets,
         ex ? { x: cellCenter(ex.x), z: cellCenter(ex.y) } : null,
+        movers,
       );
       fps.tick(frameDt);
       debug.update(frameDt, renderer.info, {

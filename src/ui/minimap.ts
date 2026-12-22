@@ -50,7 +50,15 @@ export class Minimap {
    * px, pz : Koffi (m). heading : son orientation. yaw : celle de la caméra.
    * targets : points à signaler (m) ; exit : sortie de la commande suivie.
    */
-  draw(px: number, pz: number, heading: number, yaw: number, targets: { x: number; z: number }[], exit: { x: number; z: number } | null): void {
+  draw(
+    px: number,
+    pz: number,
+    heading: number,
+    yaw: number,
+    targets: { x: number; z: number }[],
+    exit: { x: number; z: number } | null,
+    movers: { x: number; z: number; kind: 'zem' | 'car' }[] = [],
+  ): void {
     const css = this.canvas.clientWidth;
     const dpr = Math.min(devicePixelRatio, 2);
     if (this.size !== css * dpr) {
@@ -88,6 +96,12 @@ export class Minimap {
       ctx.stroke();
     };
     for (const t of targets) dot(t.x, t.z, 4 * (S / 132), '#ffffff');
+    // Voitures en gris, zems en rouge qui pulse : on les voit venir.
+    const pulse = 0.75 + Math.sin(performance.now() / 90) * 0.25;
+    for (const v of movers) {
+      if (v.kind === 'car') dot(v.x, v.z, 3 * (S / 132), '#dee2e6', '#495057');
+      else dot(v.x, v.z, 5 * pulse * (S / 132), '#fa5252', '#ffffff');
+    }
     if (exit) dot(exit.x, exit.z, 6 * (S / 132), '#ff6a00', '#ffffff');
     ctx.restore();
     // Koffi : flèche au centre, tournée selon son orientation relative à la caméra.

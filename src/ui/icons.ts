@@ -47,6 +47,7 @@ const ICONS: Record<string, string> = {
   check: `<circle cx="12" cy="12" r="9" fill="#37b24d"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
   bolt: `<path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="#fff" ${S}/>`,
   hand: `<path d="M7 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14a1.5 1.5 0 0 1 2.4-1.8z" fill="#fff" ${S}/>`,
+  zem: `<circle cx="6" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="2"/><circle cx="18" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 16l4-6h5l3 6M10 10l-1-3h-2M15 10l1.5-3H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.5" cy="5" r="1.8" fill="#ffd43b"/>`,
   menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
 };
 

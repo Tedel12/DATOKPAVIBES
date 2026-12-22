@@ -64,3 +64,44 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
 .btn-round.take { background: #2f9e44; width: 96px; border-radius: 26px; display: none; font-size: 11px; gap: 0; }
 .btn-round.take svg { margin-bottom: -2px; }
 .btn-round.nothanks span, .btn-round.take span { display: block; line-height: 1.1; }
+
+/* Alerte zems : pastille rouge qui clignote, flèche vers le zem. */
+.zem-alert {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #e03131;
+  border: 3px solid #fff;
+  box-shadow: 0 4px 14px rgba(224, 49, 49, 0.55);
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+  animation: zem-blink var(--blink, 0.4s) ease-in-out infinite alternate;
+}
+.zem-alert .zem-icon {
+  display: flex;
+}
+.zem-alert .zem-arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: rotate(var(--ang, 0rad)) translate(30px, -9px);
+  transform-origin: 0 0;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  border-left: 13px solid #e03131;
+}
+@keyframes zem-blink {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.45);
+  }
+}
