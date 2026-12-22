@@ -23,6 +23,8 @@ import { buildCity, type CityView } from './world/build/city';
 import { buildTraffic, type TrafficView } from './world/build/traffic';
 import { ZemAlert } from './ui/zem-alert';
 import { Phone } from './ui/phone';
+import { Dialog } from './ui/dialog';
+import { Conversations } from './ui/conversations';
 import { buildDoors, type DoorsView } from './world/build/doors';
 import { doorPoint } from './game/orders';
 import { computeTip } from './game/scoring';
@@ -89,6 +91,7 @@ async function boot(): Promise<void> {
   const kit = kenneyPieces(kitGltf);
   const bank = new AnimationBank(koffiGltf);
   const koffi = createKoffi(prepareBase(koffiGltf), bank);
+  koffi.setCosmetics(save.owned);
   scene.add(koffi.object);
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);
   const pathLine = new PathLine();
@@ -102,6 +105,21 @@ async function boot(): Promise<void> {
   const minimap = new Minimap(hud.root);
   const zemAlert = new ZemAlert(hud.root);
   const phone = new Phone(hud.root);
+  const dialog = new Dialog(hud.root);
+  /** Temps pendant lequel le chemin reste affiché après l'avoir demandé à un policier. */
+  let wayShown = 0;
+  const talk = new Conversations(dialog, {
+    game: () => game,
+    market: () => market,
+    walkers: () => crowd.walkers,
+    traffic: () => obstacles.traffic,
+    owned: () => save.owned,
+    toast: (t, k) => hud.toast(t, k),
+    showWay: () => {
+      wayShown = 12;
+      guideTimer = 0;
+    },
+  });
   const debug = new DebugPanel(ui);
   const fps = new FpsMeter();
 
@@ -167,6 +185,7 @@ async function boot(): Promise<void> {
       doors.dispose();
     }
     phone.hide();
+    dialog.hide();
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
@@ -237,6 +256,17 @@ async function boot(): Promise<void> {
       guideTimer = 0;
     });
     game.events.on('full', () => hud.toast('Sac plein !', 'bad'));
+    game.events.on('treat', (t) => {
+      audio.play('pickup');
+      if (t.id === 'kluikui') sprintCool = 0;
+      if (t.id === 'bissap') hud.toast('Bissap : plus rapide !', 'small');
+      if (t.kind === 'cosmetic' && !save.owned.includes(t.id)) {
+        save.owned.push(t.id);
+        writeSave(save);
+        koffi.setCosmetics(save.owned);
+        hud.toast(`${t.name} : à toi !`, 'small');
+      }
+    });
     game.events.on('deliver', ({ order, tip, fast, combo, refund }) => {
       vibrate([40, 40, 90]);
       audio.play('deliver');
@@ -393,6 +423,11 @@ async function boot(): Promise<void> {
     pause();
   });
 
+  hud.talkBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (running && !paused) talk.open(player.x, player.z);
+  });
+
   phone.onAnswer = (yes) => {
     if (!running) return;
     if (yes) game.acceptOffer();
@@ -405,6 +440,8 @@ async function boot(): Promise<void> {
     if (a === 'pause') pause();
     if (a === 'sprint') sprint();
     if (a === 'noThanks') noThanks();
+    if (a === 'talk' && running && !paused) talk.open(player.x, player.z);
+    if (a.startsWith('choice')) dialog.pick(Number(a.slice(6)) - 1);
     if (a === 'accept' && running) game.acceptOffer();
     if (a === 'refuse' && running) game.refuseOffer();
   };
@@ -476,7 +513,7 @@ async function boot(): Promise<void> {
 
   const updateGuide = (): void => {
     const target = game.guideTarget(player.x, player.z);
-    if (!target || !save.settings.guide) {
+    if (!target || (!save.settings.guide && wayShown <= 0)) {
       pathLine.hide();
     } else {
       const from = idx(Math.max(0, Math.min(GRID - 1, toCell(player.x))), Math.max(0, Math.min(GRID - 1, toCell(player.z))));
@@ -503,13 +540,16 @@ async function boot(): Promise<void> {
       if (!running || paused) return;
       if (sprintLeft > 0) sprintLeft -= dt;
       if (sprintCool > 0) sprintCool -= dt;
-      const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.opts.speed / 5);
+      const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.opts.speed / 5) * game.speedBoost;
+      if (wayShown > 0) wayShown -= dt;
       const fx = obstacles.update(dt, game.t, player, game.neededItems());
       if (fx.frozen) player.vx = player.vz = 0;
       stepPlayer(player, fx.frozen ? { x: 0, y: 0 } : st.move, tpc.yaw, dt, market.cells, mul * fx.speed, fx.grip);
       crowd.update(dt, player.x, player.z);
       if (crowd.pushOut(player)) resolveCircle(player, market.cells);
-      game.update(dt, player.x, player.z, fx.down);
+      // Pas d'achat automatique pendant une discussion (on marchande d'abord).
+      game.update(dt, player.x, player.z, fx.down || dialog.visible);
+      talk.update(dt, player.x, player.z);
       if (!obstacles.vendeuses.hold) hud.showHold(false);
     },
     (alpha, frameDt) => {
@@ -537,6 +577,7 @@ async function boot(): Promise<void> {
       traffic!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
       updateBubble();
+      hud.showTalk(live && !!talk.target && !dialog.visible && !obstacles.vendeuses.hold);
       if (live) {
         guideTimer -= dt;
         if (guideTimer <= 0) {

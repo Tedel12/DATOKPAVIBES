@@ -225,3 +225,38 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
   height: 100%;
   background: #4c3bcf;
 }
+
+/* Bouton Parler */
+.btn-round.talk { background: var(--indigo); width: 96px; border-radius: 26px; display: none; font-size: 12px; gap: 0; }
+.btn-round.talk span { display: block; line-height: 1.1; }
+
+/* Dialogues : carte blanche en bas, au centre */
+.dialog {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  width: min(440px, calc(100vw - 230px));
+  transform: translate(-50%, 140%);
+  transition: transform 0.22s ease;
+  background: #fff;
+  border-radius: 20px;
+  padding: 12px 14px;
+  box-shadow: 0 10px 28px rgba(20, 10, 40, 0.35);
+  border: 3px solid var(--indigo);
+  color: var(--ink);
+  pointer-events: auto;
+  z-index: 8;
+}
+.dialog.on { transform: translate(-50%, 0); }
+.dialog .dl-head { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.dialog .dl-x { margin-left: auto; border: 0; background: #e03131; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; cursor: pointer; }
+.dialog .dl-text { font-weight: 700; font-size: 14px; margin: 6px 0 8px; }
+.dialog .dl-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dialog .dl-choices button {
+  display: flex; align-items: center; gap: 6px; text-align: left;
+  border: 0; border-radius: 12px; padding: 7px 9px; background: #f1edff; color: var(--ink);
+  font: 700 13px var(--font); cursor: pointer;
+}
+.dialog .dl-choices button:hover { background: #e2dbff; }
+.dialog .dl-choices button:disabled { opacity: 0.45; cursor: default; }
+.dialog .dl-choices small { display: block; font-weight: 700; font-size: 11px; color: #6c6489; }

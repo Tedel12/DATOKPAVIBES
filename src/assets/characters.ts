@@ -287,6 +287,40 @@ export interface KoffiView {
   /** Réaction jouée une fois : chute puis relève (zem), bousculade (porteuse), ramassage. */
   react(kind: 'down' | 'bump' | 'pick'): void;
   update(dt: number, speed: number, turnRate: number): void;
+  /** Accessoires achetés (casquette en wax, lunettes, bracelet). */
+  setCosmetics(owned: string[]): void;
+}
+
+/** Motif wax peint en Canvas pour la casquette achetée. */
+function waxTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f08c00';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 4; x++) {
+      const cx = x * 32 + 16 + (y % 2) * 16;
+      const cy = y * 32 + 16;
+      ctx.fillStyle = '#1c7ed6';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd43b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2b8a3e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0.3, 2.5);
+      ctx.stroke();
+    }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1);
+  return t;
 }
 
 export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView {
@@ -294,6 +328,12 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   holder.updateMatrixWorld(true);
 
   // Casquette : calotte indigo et visière orange.
+  const capMat = new THREE.MeshStandardMaterial({ color: '#3b2f8f', roughness: 0.7 });
+  let wax: THREE.CanvasTexture | null = null;
+  const glasses = new THREE.Group();
+  glasses.visible = false;
+  const bracelet = new THREE.Group();
+  bracelet.visible = false;
   const head = findBone(model, 'Head');
   const neck = findBone(model, 'Neck');
   const box = new THREE.Box3().setFromObject(model, true);
@@ -305,7 +345,6 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
     const top = box.max.y;
     const headH = top - np.y;
     const cap = new THREE.Group();
-    const capMat = new THREE.MeshStandardMaterial({ color: '#3b2f8f', roughness: 0.7 });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.48, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
     dome.scale.set(1.02, 0.62, 1.06);
     const visor = new THREE.Mesh(
@@ -317,6 +356,32 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
     cap.add(dome, visor);
     cap.traverse((o) => ((o as THREE.Mesh).castShadow = true));
     attach(head, cap, new THREE.Vector3(hp.x, top - headH * 0.24, hp.z + headH * 0.02), holder);
+    // Lunettes de soleil : deux verres sombres et une monture.
+    const lensMat = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.1, metalness: 0.6 });
+    for (const sx of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.12, headH * 0.12, 0.012, 14).rotateX(Math.PI / 2), lensMat);
+      lens.position.set(sx * headH * 0.15, 0, 0);
+      glasses.add(lens);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(headH * 0.62, 0.012, 0.012), lensMat);
+    bridge.position.y = headH * 0.07;
+    glasses.add(bridge);
+    attach(head, glasses, new THREE.Vector3(hp.x, top - headH * 0.52, hp.z + headH * 0.43), holder);
+  }
+  // Bracelet en perles au poignet gauche.
+  const wrist = findBone(model, 'Fist.L');
+  if (wrist) {
+    const beadGeo = new THREE.SphereGeometry(0.014, 6, 4);
+    const beadMats = ['#ffd43b', '#2f9e44'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 }));
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const bead = new THREE.Mesh(beadGeo, beadMats[k % 2]);
+      bead.position.set(Math.cos(a) * 0.045, 0, Math.sin(a) * 0.045);
+      bracelet.add(bead);
+    }
+    const wp = new THREE.Vector3();
+    wrist.getWorldPosition(wp);
+    attach(wrist, bracelet, wp, holder);
   }
 
   // Baskets : les pieds d'origine (en bloc) sont écrasés, une basket suit chaque os de pied.
@@ -396,6 +461,15 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
 
   return {
     object: holder,
+    setCosmetics(owned) {
+      const hasWax = owned.includes('casquette-wax');
+      if (hasWax && !wax) wax = waxTexture();
+      capMat.map = hasWax ? wax : null;
+      capMat.color.set(hasWax ? '#ffffff' : '#3b2f8f');
+      capMat.needsUpdate = true;
+      glasses.visible = owned.includes('lunettes');
+      bracelet.visible = owned.includes('bracelet');
+    },
     setBagFill(n, capacity) {
       const s = 1 + (Math.min(n, capacity) / capacity) * 0.6;
       bagBody.scale.set(s, s, 1 + (s - 1) * 1.5);

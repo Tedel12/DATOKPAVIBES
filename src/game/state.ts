@@ -7,6 +7,7 @@ import { GRID, idx, toCell } from '../world/grid';
 import { evening, GAME_LENGTH, isRush } from './clock';
 import { accessCell, DELIVER_RADIUS, DistanceCache, doorCell, doorPoint, makeOrder, PHONE_BONUS, pickupPoint, type Order } from './orders';
 import { computeTip, nextCombo } from './scoring';
+import { BOOST_SPEED, BOOST_TIME, round50, type Treat } from './talk';
 
 export const PICK_TIME = 0.6;
 /** Argent de poche de Koffi en début de soirée (F CFA). */
@@ -34,6 +35,8 @@ export type GameEvents = {
   /** Offre d'une cliente au téléphone : accepter ou refuser. */
   phone: Order;
   phoneEnd: { order: Order; accepted: boolean };
+  /** Koffi s'est offert quelque chose. */
+  treat: Treat;
   /** Pas assez d'argent pour payer l'article. */
   broke: { item: string; price: number };
   fail: Order;
@@ -72,6 +75,10 @@ export class Game {
   private nextId = 1;
   private spawnIn = 0.8;
   private brokeCooldown = 0;
+  /** Vendeuses vexées par un marchandage raté : leur prix +10 %. */
+  readonly grudge = new Set<number>();
+  /** Temps restant du bissap (vitesse +15 %). */
+  boost = 0;
   private rng: Rng;
   /** Étals vendeurs indexés par case d'accès. */
   private stallsByAccess = new Map<number, number[]>();
@@ -126,6 +133,7 @@ export class Game {
 
     // Offre au téléphone : expire si Koffi ne répond pas.
     this.brokeCooldown -= dt;
+    this.boost = Math.max(0, this.boost - dt);
     if (this.offer) {
       this.offerLeft -= dt;
       if (this.offerLeft <= 0) this.refuseOffer();
@@ -173,6 +181,55 @@ export class Game {
     }
 
     if (this.t >= GAME_LENGTH) this.finish('time');
+  }
+
+  /** Multiplicateur de vitesse des boissons et friandises. */
+  get speedBoost(): number {
+    return this.boost > 0 ? BOOST_SPEED : 1;
+  }
+
+  /** Prix d'un article chez cet étal (plus cher si la vendeuse est vexée). */
+  priceAt(stall: number, item: string): number {
+    const p = ITEM_BY_ID[item].price;
+    return this.grudge.has(stall) ? round50(p * 1.1) : p;
+  }
+
+  /** La commande (suivie d'abord) qui attend encore cet article, s'il y en a une. */
+  orderNeeding(item: string): Order | undefined {
+    const sorted = [...this.orders].sort((a, b) => (a.id === this.tracked ? -1 : b.id === this.tracked ? 1 : a.left - b.left));
+    return sorted.find((o) => o.items.some((i) => !i.picked && i.id === item));
+  }
+
+  /** Achat après marchandage : l'article va dans le sac au prix convenu. */
+  buyAt(stall: number, item: string, price: number): boolean {
+    if (this.bagCount() >= this.opts.capacity) {
+      this.events.emit('full', null);
+      return false;
+    }
+    const o = this.orderNeeding(item);
+    if (!o) return false;
+    if (this.cash < price) {
+      this.events.emit('broke', { item, price });
+      return false;
+    }
+    this.cash -= price;
+    o.items.find((i) => !i.picked && i.id === item)!.picked = true;
+    this.events.emit('pickup', { item, stall, order: o, price });
+    return true;
+  }
+
+  /** Koffi s'offre une friandise ou un accessoire avec son argent de poche. */
+  buyTreat(t: Treat): boolean {
+    if (this.cash < t.price) return false;
+    this.cash -= t.price;
+    if (t.id === 'bissap') this.boost = BOOST_TIME;
+    this.events.emit('treat', t);
+    return true;
+  }
+
+  /** Cadeau d'un passant. */
+  gift(amount: number): void {
+    this.cash += amount;
   }
 
   /** Prix des articles encore à acheter dans les commandes actives (argent à garder). */
@@ -246,7 +303,7 @@ export class Game {
     for (const o of sorted)
       for (const it of o.items)
         if (!it.picked && s.items.includes(it.id)) {
-          const price = ITEM_BY_ID[it.id].price;
+          const price = this.priceAt(k, it.id);
           if (this.cash < price) {
             if (this.brokeCooldown <= 0) this.events.emit('broke', { item: it.id, price });
             this.brokeCooldown = 2;

@@ -53,6 +53,12 @@ const ICONS: Record<string, string> = {
   wallet: `<rect x="3" y="6" width="18" height="13" rx="2.5" fill="#2f9e44" ${S}/><path d="M15 11h6v4h-6a2 2 0 0 1 0-4z" fill="#b2f2bb" ${S}/><circle cx="16" cy="13" r="1" fill="${O}"/><path d="M5 6l9-3 2 3" fill="none" ${S}/>`,
   'phone-yes': `<path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
   'phone-no': `<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
+  talk: `<path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="#fff" ${S}/><circle cx="8" cy="10.5" r="1.2" fill="${O}"/><circle cx="12" cy="10.5" r="1.2" fill="${O}"/><circle cx="16" cy="10.5" r="1.2" fill="${O}"/>`,
+  police: `<path d="M5 9l7-5 7 5v2H5z" fill="#1b2a4e" ${S}/><circle cx="12" cy="14" r="5" fill="#c6f432" ${S}/><path d="M10 14l1.5 1.5L14.5 12" fill="none" stroke="${O}" stroke-width="1.6" stroke-linecap="round"/>`,
+  person: `<circle cx="12" cy="7.5" r="3.5" fill="#f4a261" ${S}/><path d="M5 21c0-4 3-7 7-7s7 3 7 7z" fill="#4dabf7" ${S}/>`,
+  vendeuse: `<path d="M6 7c0-2 3-4 6-4s6 2 6 4l-1 1H7z" fill="#9c36b5" ${S}/><circle cx="12" cy="10" r="3.3" fill="#8d5524" ${S}/><path d="M5 21c0-4 3-7 7-7s7 3 7 7z" fill="#e8590c" ${S}/>`,
+  haggle: `<circle cx="9" cy="12" r="6" fill="#fcc419" ${S}/><path d="M14 9l6 0M14 15h6M17 6l-3 12" fill="none" stroke="${O}" stroke-width="1.8" stroke-linecap="round"/>`,
+  gift: `<rect x="4" y="9" width="16" height="11" rx="1.5" fill="#f03e3e" ${S}/><rect x="3" y="7" width="18" height="4" rx="1" fill="#ff8787" ${S}/><path d="M12 7v13" stroke="#ffd43b" stroke-width="2.4"/><path d="M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0" fill="none" ${S}/>`,
   menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
 };
 

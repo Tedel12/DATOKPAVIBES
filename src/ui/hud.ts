@@ -11,6 +11,7 @@ export class Hud {
   readonly noThanksBtn: HTMLButtonElement;
   readonly menuBtn: HTMLButtonElement;
   readonly takeBtn: HTMLButtonElement;
+  readonly talkBtn: HTMLButtonElement;
   private bubble: HTMLDivElement;
   private bubbleKey = '';
   private cash: HTMLElement;
@@ -32,6 +33,7 @@ export class Hud {
       <div class="btns">
         <button class="btn-round small menu" aria-label="Menu">${iconSvg('menu', 26)}</button>
         <button class="btn-round take" aria-label="Prendre"></button>
+        <button class="btn-round talk" aria-label="Parler">${iconSvg('talk', 26)}<span>Parler</span></button>
         <button class="btn-round nothanks" aria-label="Non merci">${iconSvg('hand', 24)}<span>Non merci !</span></button>
         <button class="btn-round sprint" aria-label="Sprint"><div class="cool"></div>${iconSvg('bolt', 30)}</button>
       </div>
@@ -47,8 +49,14 @@ export class Hud {
     this.noThanksBtn = q('.nothanks');
     this.menuBtn = q('.menu');
     this.takeBtn = q('.take');
+    this.talkBtn = q('.talk');
     this.bubble = q('.bubble');
     this.sprintCool = q('.sprint .cool');
+  }
+
+  /** Bouton « Parler » visible quand quelqu'un est assez près. */
+  showTalk(on: boolean): void {
+    this.talkBtn.style.display = on ? 'grid' : 'none';
   }
 
   /** Argent en poche (sert à payer les articles). */
