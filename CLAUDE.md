@@ -27,6 +27,11 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 
 ## Provisoires à remplacer
 - Textures WebP au lieu de KTX2 (installer KTX-Software).
+- Étals, marchandises, poteaux électriques faits en code (pas de pièce équivalente dans les packs).
+- Sol en terre battue peint en Canvas (pas de texture CC0 de terre dans assets-src).
 
 ## Journal d'avancement
 - 2026-12-22 : projet initialisé (Vite, TS strict, Three.js, Vitest, ESLint, Prettier), chaîne d'assets opérationnelle (2,44 Mo).
+- Étape 1 (2026-12-22) : FAIT. Générateur (artères, allées, ruelles bouchées au hasard, 5 zones Voronoï, 4 sorties au bout des artères, BFS), A*, Koffi (Casual_Male retexturé + casquette + sac, Idle/Walk/Run mélangées), caméra 3e personne avec lancer de rayon sur la grille, bâches d'allée à opacité par instance (attribut aFade), façades Kenney teintées par instance, enseignes en atlas Canvas, câbles en LineSegments. Validé à l'œil par l'utilisateur. JS 189 Ko gzip, assets 2,44 Mo.
+  - Choix : touches lues par `e.code` (position physique) → ZQSD en AZERTY = WASD en QWERTY. Graine dans l'URL (`#seed=`).
+  - Points fragiles : orientation des façades Kenney (supposée face +z), ombre non calée sur les texels (scintillement possible).
