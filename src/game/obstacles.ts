@@ -2,20 +2,26 @@
 import { Emitter } from '../core/events';
 import { mulberry32 } from '../core/rng';
 import { makeDenseZones, type DenseZone } from '../entities/crowd';
+import { Traffic, type Car } from '../entities/traffic';
 import { PorteuseSystem, type Porteuse } from '../entities/porteuse';
 import { puddleAt, type Puddle } from '../entities/puddle';
 import { VendeuseSystem, type Hold } from '../entities/vendeuse';
 import { ZemSystem, type Zem } from '../entities/zem';
 import type { Market } from '../world/generator';
+import { cellCenter } from '../world/grid';
 import { isRush } from './clock';
 
 export const STUN_TIME = 0.8;
 export const DOWN_TIME = 2;
 export const DENSE_FROM = 120; // 20h00
+/** Nombre de teintes de carrosserie (le rendu a la même palette). */
+export const CAR_COLORS = 8;
 
 export type ObstacleEvents = {
   zemWarn: Zem;
   zemHit: Zem;
+  carHit: Car;
+  honk: Car;
   bump: Porteuse;
   basin: Porteuse;
   splash: Puddle;
@@ -39,6 +45,7 @@ export class Obstacles {
   readonly porteuses: PorteuseSystem;
   readonly vendeuses: VendeuseSystem;
   readonly puddles: Puddle[];
+  readonly traffic: Traffic;
   dense: DenseZone[] = [];
   stun = 0;
   downTime = 0;
@@ -50,12 +57,15 @@ export class Obstacles {
     private m: Market,
     /** Koffi est en véhicule (vélo, moto) : collisions plus coûteuses. */
     private vehicle = false,
+    cars = 14,
   ) {
     this.rng = mulberry32(m.seed ^ 0x2e3);
     this.zems = new ZemSystem(m.arteries, this.rng);
     this.porteuses = new PorteuseSystem(m);
     this.vendeuses = new VendeuseSystem(m, this.rng);
     this.puddles = m.puddles;
+    const start = { x: cellCenter(m.start.x), z: cellCenter(m.start.y) };
+    this.traffic = new Traffic(m.roadCenter, m.crossings, mulberry32(m.seed ^ 0x7af), cars, start, CAR_COLORS);
   }
 
   /** Avance les obstacles et renvoie les effets sur Koffi. */
@@ -63,6 +73,8 @@ export class Obstacles {
     const rush = isRush(t);
     for (const z of this.zems.update(dt, rush)) this.events.emit('zemWarn', z);
     this.porteuses.update(dt);
+    const tr = this.traffic.update(dt, p);
+    for (const c of tr.honks) this.events.emit('honk', c);
 
     // Foule dense : apparaît à 20h, se déplace et grossit pour le rush.
     const stage = t >= 180 ? 2 : t >= DENSE_FROM ? 1 : 0;
@@ -83,6 +95,13 @@ export class Obstacles {
         p.vx = p.vz = 0;
         fx.frozen = fx.down = true;
         this.events.emit('zemHit', z);
+      }
+      if (tr.hit && !fx.down && this.stun <= 0) {
+        // La voiture pile au dernier moment : Koffi est bousculé, pas renversé.
+        this.stun = STUN_TIME;
+        p.vx = p.vz = 0;
+        fx.frozen = true;
+        this.events.emit('carHit', tr.hit);
       }
       const po = this.porteuses.hit(p.x, p.z, p.radius);
       if (po && !fx.down) {

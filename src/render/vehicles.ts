@@ -98,3 +98,109 @@ export function zemGeometry(body = '#b0141e', shirt = '#f5c518'): THREE.BufferGe
 
   return mergeGeometries(parts)!;
 }
+
+// ---------- Voiture ----------
+// Attributs : color (couleur de base), aTint (1 = carrosserie, prend la teinte de l'instance),
+// aGlow (1 = phare, 2 = feu arrière : s'allument la nuit).
+
+function carPart(g: THREE.BufferGeometry, color: string, tint: number, glow: number, out: THREE.BufferGeometry[]): void {
+  const geo = paint(g, color);
+  const n = geo.getAttribute('position').count;
+  geo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(n).fill(tint), 1));
+  geo.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
+  out.push(geo);
+}
+
+/** Profil latéral (z, y) extrudé sur la largeur, avec chanfrein : carrosserie arrondie. */
+function profile(points: [number, number][], width: number, bevel: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 4 });
+  g.translate(0, 0, -(width - bevel * 2) / 2);
+  g.rotateY(-Math.PI / 2); // x du profil -> z monde
+  g.computeVertexNormals();
+  return g;
+}
+
+export type CarKind = 'berline' | 'minibus';
+
+/** Voiture en code, avant = +z. Berline (4,2 m) ou minibus (4,8 m, plus haut). */
+export function carGeometry(kind: CarKind = 'berline'): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const bus = kind === 'minibus';
+  const L = bus ? 2.4 : 2.1;
+  const W = bus ? 1.86 : 1.78;
+  // Caisse basse : capot qui descend vers l'avant, coffre à l'arrière.
+  const body: [number, number][] = bus
+    ? [[-L, 0.32], [L, 0.32], [L, 0.8], [L - 0.25, 1.0], [-L, 1.0]]
+    : [[-L, 0.32], [L, 0.32], [L, 0.72], [L - 0.18, 0.86], [0.95, 0.96], [-1.55, 0.98], [-L + 0.05, 0.92], [-L, 0.7]];
+  carPart(profile(body, W, 0.08), '#ffffff', 1, 0, parts);
+  // Habitacle vitré.
+  const cabin: [number, number][] = bus
+    ? [[L - 0.3, 0.98], [L - 0.95, 1.9], [-L + 0.05, 1.9], [-L + 0.05, 0.98]]
+    : [[0.95, 0.94], [0.28, 1.42], [-1.0, 1.44], [-1.6, 0.96]];
+  carPart(profile(cabin, W - 0.14, 0.05), '#1d2a36', 0, 0, parts);
+  // Toit et montants peints comme la caisse.
+  if (bus) {
+    carPart(new THREE.BoxGeometry(W - 0.08, 0.08, 2 * L - 1.0).translate(0, 1.93, -0.45), '#ffffff', 1, 0, parts);
+    for (const z of [-0.6, 0.6]) carPart(new THREE.BoxGeometry(W - 0.1, 0.9, 0.1).translate(0, 1.45, z), '#ffffff', 1, 0, parts);
+    carPart(new THREE.BoxGeometry(W - 0.1, 0.06, 0.06).translate(0, 1.97, -0.4).scale(1, 1, 1), '#2b2b2b', 0, 0, parts);
+    // Galerie de toit chargée de sacs.
+    carPart(new THREE.BoxGeometry(W - 0.4, 0.3, 1.3).translate(0, 2.13, -0.6), '#5b6f8f', 0, 0, parts);
+  } else {
+    carPart(new THREE.BoxGeometry(W - 0.18, 0.06, 1.15).translate(0, 1.45, -0.36), '#ffffff', 1, 0, parts);
+    carPart(new THREE.BoxGeometry(W - 0.12, 0.5, 0.08).translate(0, 1.2, -0.32), '#ffffff', 1, 0, parts);
+  }
+  // Pare-chocs, calandre, plaques.
+  carPart(new THREE.BoxGeometry(W + 0.04, 0.18, 0.14).translate(0, 0.42, L + 0.02), '#2b2d31', 0, 0, parts);
+  carPart(new THREE.BoxGeometry(W + 0.04, 0.18, 0.14).translate(0, 0.42, -L - 0.02), '#2b2d31', 0, 0, parts);
+  carPart(new THREE.BoxGeometry(0.9, 0.16, 0.04).translate(0, 0.64, L + 0.01), '#15171a', 0, 0, parts);
+  carPart(new THREE.BoxGeometry(0.46, 0.13, 0.03).translate(0, 0.44, L + 0.1), '#f1f3f5', 0, 0, parts);
+  carPart(new THREE.BoxGeometry(0.46, 0.13, 0.03).translate(0, 0.6, -L - 0.05), '#f8d24a', 0, 0, parts);
+  // Phares et feux.
+  for (const s of [-1, 1]) {
+    carPart(new THREE.BoxGeometry(0.34, 0.13, 0.05).translate(s * (W / 2 - 0.26), bus ? 0.72 : 0.66, L + 0.01), '#fff8e0', 0, 1, parts);
+    carPart(new THREE.BoxGeometry(0.3, 0.14, 0.05).translate(s * (W / 2 - 0.22), bus ? 0.82 : 0.76, -L - 0.01), '#b3121b', 0, 2, parts);
+    // Rétroviseurs.
+    carPart(new THREE.BoxGeometry(0.16, 0.12, 0.08).translate(s * (W / 2 + 0.06), bus ? 1.15 : 1.0, bus ? L - 0.6 : 0.8), '#ffffff', 1, 0, parts);
+    // Poignées et bas de caisse.
+    carPart(new THREE.BoxGeometry(0.03, 0.12, 2 * L - 1.2).translate(s * (W / 2 + 0.005), 0.4, 0), '#2b2d31', 0, 0, parts);
+    for (const z of [0.35, -0.75]) carPart(new THREE.BoxGeometry(0.03, 0.04, 0.18).translate(s * (W / 2 + 0.01), 0.86, z), '#c8ccd2', 0, 0, parts);
+  }
+  // Roues : pneu, jante claire, passage de roue sombre.
+  const wz = bus ? 1.55 : 1.32;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      carPart(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18).rotateZ(Math.PI / 2).translate(sx * (W / 2 - 0.1), 0.34, sz * wz), '#151515', 0, 0, parts);
+      carPart(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 12).rotateZ(Math.PI / 2).translate(sx * (W / 2 - 0.09), 0.34, sz * wz), '#b8bec6', 0, 0, parts);
+    }
+  const geo = mergeGeometries(parts)!;
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/** Matériau des voitures : teinte d'instance sur la carrosserie seule, phares allumés la nuit. */
+export function carMaterial(night: { value: number }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.25 });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uNight = night;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aTint;\nattribute float aGlow;\nvarying float vGlow;')
+      .replace(
+        '#include <color_vertex>',
+        `vColor = vec3(1.0);
+        vColor *= color;
+        #ifdef USE_INSTANCING_COLOR
+          vColor *= mix(vec3(1.0), instanceColor.xyz, aTint);
+        #endif
+        vGlow = aGlow;`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vGlow;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (vGlow > 0.5) totalEmissiveRadiance += (vGlow > 1.5 ? vec3(1.0, 0.08, 0.05) * (0.5 + uNight) : vec3(1.0, 0.95, 0.8) * uNight * 2.5);`,
+      );
+  };
+  return mat;
+}

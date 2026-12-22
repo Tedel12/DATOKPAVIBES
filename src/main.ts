@@ -20,6 +20,7 @@ import { evening, formatClock, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
 import { buildCity, type CityView } from './world/build/city';
+import { buildTraffic, type TrafficView } from './world/build/traffic';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
 import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
@@ -104,6 +105,7 @@ async function boot(): Promise<void> {
   let hazards: HazardsView | null = null;
   let decor: DecorView | null = null;
   let city: CityView | null = null;
+  let traffic: TrafficView | null = null;
   let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
@@ -148,6 +150,10 @@ async function boot(): Promise<void> {
       scene.remove(city.group);
       city.dispose();
     }
+    if (traffic) {
+      scene.remove(traffic.group);
+      traffic.dispose();
+    }
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
@@ -169,9 +175,11 @@ async function boot(): Promise<void> {
     crowd = new Crowd(market.cells, market.lane, mulberry32(seed ^ 0xc0), q.level === 'high' ? 8 : 3, peopleBases.length, looks.length, player.x, player.z);
     people = buildPeople(market, peopleBases, bank, crowd, looks, new Set(market.pushy));
     scene.add(people.group);
-    obstacles = new Obstacles(market);
+    obstacles = new Obstacles(market, false, q.level === 'high' ? 14 : 7);
     hazards = buildHazards(obstacles, peopleBases, bank, seed);
     scene.add(hazards.group);
+    traffic = buildTraffic(obstacles.traffic, peopleBases[3], bank, q.level === 'high' ? 3 : 1);
+    scene.add(traffic.group);
     bindObstacleEvents();
     hud.showHold(false);
     tpc.yaw = heading;
@@ -259,6 +267,18 @@ async function boot(): Promise<void> {
       vibrate(80);
       shake = 0.2;
       hud.toast('Pardon, Maman !', 'small');
+    });
+    obstacles.events.on('honk', (c) => {
+      const [pan, vol] = spatial(c.x, c.z);
+      audio.play('horn', pan, vol * 0.8);
+    });
+    obstacles.events.on('carHit', () => {
+      koffi.react('bump');
+      audio.play('bump');
+      audio.play('horn', 0, 0.9);
+      vibrate(100);
+      shake = 0.3;
+      hud.toast('Attention aux voitures !', 'bad');
     });
     obstacles.events.on('basin', () => {
       game.resetCombo();
@@ -478,6 +498,7 @@ async function boot(): Promise<void> {
       hazards!.update(dt, pos, lights.night);
       decor!.update(frameDt, lights.night, game.t >= 120);
       city!.update(frameDt, pos, lights.night);
+      traffic!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
       updateBubble();
       if (live) {

@@ -519,3 +519,96 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
     },
   };
 }
+
+/** Policier de la circulation : gilet fluo, képi blanc, bras qui règlent le passage. */
+export interface PoliceView {
+  object: THREE.Group;
+  /**
+   * gesture : 'flow' = bras tendus vers l'axe qui passe (avec un geste d'appel),
+   * 'change' = bras droit levé, on va changer.
+   */
+  update(dt: number, gesture: 'flow' | 'change'): void;
+}
+
+export const POLICE_LOOK: Look = { skin: '#5a3420', top: '#c6f432', bottom: '#1f2a44', hair: '#140d0a' };
+
+export function createPolice(base: CharacterBase, bank: AnimationBank): PoliceView {
+  const npc = createNpc(base, bank, POLICE_LOOK);
+  const holder = npc.object;
+  const model = holder.children[0];
+  holder.updateMatrixWorld(true);
+  const head = findBone(model, 'Head');
+  const neck = findBone(model, 'Neck');
+  const box = new THREE.Box3().setFromObject(model, true);
+  if (head && neck) {
+    const hp = new THREE.Vector3();
+    head.getWorldPosition(hp);
+    const np = new THREE.Vector3();
+    neck.getWorldPosition(np);
+    const headH = box.max.y - np.y;
+    // Képi : calotte blanche, bandeau bleu nuit, visière noire.
+    const kepi = new THREE.Group();
+    const white = new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.6 });
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.5, headH * 0.44, headH * 0.22, 18), white);
+    top.position.y = headH * 0.12;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(headH * 0.445, headH * 0.445, headH * 0.12, 18), new THREE.MeshStandardMaterial({ color: '#1b2a4e', roughness: 0.6 }));
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(headH * 0.36, headH * 0.36, 0.015, 18, 1, false, -Math.PI / 2, Math.PI),
+      new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.3 }),
+    );
+    visor.position.set(0, -headH * 0.05, headH * 0.32);
+    visor.rotation.x = 0.25;
+    kepi.add(top, band, visor);
+    attach(head, kepi, new THREE.Vector3(hp.x, box.max.y - headH * 0.2, hp.z), holder);
+  }
+  // Bras : orientés en repère monde, quelle que soit l'animation de base.
+  const arms = (['R', 'L'] as const).map((s) => ({ upper: findBone(model, `UpperArm.${s}`), lower: findBone(model, `LowerArm.${s}`), fist: findBone(model, `Fist.${s}`), side: s === 'R' ? -1 : 1 }));
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const t = new THREE.Vector3();
+  const qa = new THREE.Quaternion();
+  const qp = new THREE.Quaternion();
+  const qb = new THREE.Quaternion();
+  const qh = new THREE.Quaternion();
+  /** Fait pointer l'os `bone` (vers `child`) dans la direction `dir` (repère du personnage). */
+  const aim = (bone: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3, w: number): void => {
+    holder.updateMatrixWorld(true);
+    bone.getWorldPosition(a);
+    child.getWorldPosition(b);
+    holder.getWorldQuaternion(qh);
+    t.copy(dir).applyQuaternion(qh).normalize();
+    qa.setFromUnitVectors(b.sub(a).normalize(), t);
+    bone.getWorldQuaternion(qb);
+    qb.premultiply(qa);
+    bone.parent!.getWorldQuaternion(qp);
+    const local = qp.invert().multiply(qb);
+    bone.quaternion.slerp(local, w);
+  };
+  let time = Math.random() * 3;
+  let blend = 0;
+  const dir = new THREE.Vector3();
+  return {
+    object: holder,
+    update(dt, gesture) {
+      time += dt;
+      npc.update(dt, 0);
+      blend = Math.min(1, blend + dt * 3);
+      for (const arm of arms) {
+        if (!arm.upper || !arm.lower || !arm.fist) continue;
+        // Le personnage regarde +z ; son bras droit est du côté -x.
+        if (gesture === 'change' && arm.side === -1) {
+          dir.set(-0.25, 1, 0.1);
+          aim(arm.upper, arm.lower, dir, blend);
+          aim(arm.lower, arm.fist, dir, blend);
+        } else {
+          // Bras tendu sur le côté ; l'avant-bras fait signe d'avancer.
+          const wave = gesture === 'flow' ? Math.sin(time * 4 + (arm.side > 0 ? 1.6 : 0)) : 0;
+          dir.set(arm.side, 0.05, 0);
+          aim(arm.upper, arm.lower, dir, blend);
+          dir.set(arm.side * 0.75, 0.15 + Math.max(0, wave) * 0.5, 0.45 + wave * 0.3);
+          aim(arm.lower, arm.fist, dir, blend);
+        }
+      }
+    },
+  };
+}
