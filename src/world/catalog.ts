@@ -20,27 +20,29 @@ export interface Item {
   id: string;
   name: string;
   zone: ZoneId;
+  /** Prix à l'étal (F CFA), avant marchandage. */
+  price: number;
 }
 
 export const ITEMS: readonly Item[] = [
-  { id: 'wax', name: 'Pagne wax', zone: 'pagnes' },
-  { id: 'kente', name: 'Pagne kente', zone: 'pagnes' },
-  { id: 'sacmain', name: 'Sac à main', zone: 'pagnes' },
-  { id: 'riz', name: 'Sac de riz', zone: 'vivres' },
-  { id: 'igname', name: 'Igname', zone: 'vivres' },
-  { id: 'tomates', name: 'Tomates', zone: 'vivres' },
-  { id: 'poisson', name: 'Poisson fumé', zone: 'vivres' },
-  { id: 'poulet', name: 'Poulet', zone: 'vivres' },
-  { id: 'piment', name: 'Piment', zone: 'epices' },
-  { id: 'gingembre', name: 'Gingembre', zone: 'epices' },
-  { id: 'huile', name: 'Huile rouge', zone: 'epices' },
-  { id: 'guirlande', name: 'Guirlande', zone: 'quincaillerie' },
-  { id: 'ampoules', name: 'Ampoules', zone: 'quincaillerie' },
-  { id: 'piles', name: 'Piles', zone: 'quincaillerie' },
-  { id: 'casserole', name: 'Casserole', zone: 'quincaillerie' },
-  { id: 'chaussures', name: 'Chaussures', zone: 'friperie' },
-  { id: 'chemise', name: 'Chemise', zone: 'friperie' },
-  { id: 'jouet', name: 'Jouet', zone: 'friperie' },
+  { id: 'wax', name: 'Pagne wax', zone: 'pagnes', price: 3500 },
+  { id: 'kente', name: 'Pagne kente', zone: 'pagnes', price: 6000 },
+  { id: 'sacmain', name: 'Sac à main', zone: 'pagnes', price: 4000 },
+  { id: 'riz', name: 'Sac de riz', zone: 'vivres', price: 2500 },
+  { id: 'igname', name: 'Igname', zone: 'vivres', price: 1500 },
+  { id: 'tomates', name: 'Tomates', zone: 'vivres', price: 500 },
+  { id: 'poisson', name: 'Poisson fumé', zone: 'vivres', price: 1000 },
+  { id: 'poulet', name: 'Poulet', zone: 'vivres', price: 3500 },
+  { id: 'piment', name: 'Piment', zone: 'epices', price: 200 },
+  { id: 'gingembre', name: 'Gingembre', zone: 'epices', price: 300 },
+  { id: 'huile', name: 'Huile rouge', zone: 'epices', price: 1000 },
+  { id: 'guirlande', name: 'Guirlande', zone: 'quincaillerie', price: 1000 },
+  { id: 'ampoules', name: 'Ampoules', zone: 'quincaillerie', price: 500 },
+  { id: 'piles', name: 'Piles', zone: 'quincaillerie', price: 400 },
+  { id: 'casserole', name: 'Casserole', zone: 'quincaillerie', price: 2500 },
+  { id: 'chaussures', name: 'Chaussures', zone: 'friperie', price: 3000 },
+  { id: 'chemise', name: 'Chemise', zone: 'friperie', price: 2000 },
+  { id: 'jouet', name: 'Jouet', zone: 'friperie', price: 1500 },
 ];
 
 export const ITEM_BY_ID: Readonly<Record<string, Item>> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));

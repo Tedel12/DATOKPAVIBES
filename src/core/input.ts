@@ -12,7 +12,7 @@ export interface InputState {
   noThanks: boolean;
 }
 
-type KeyAction = 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks';
+type KeyAction = 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks' | 'accept' | 'refuse';
 
 export class Input {
   readonly state: InputState = { move: { x: 0, y: 0 }, camDelta: 0, sinceCam: 99, sprint: false, noThanks: false };
@@ -36,7 +36,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks' };
+      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks', KeyY: 'accept', KeyN: 'refuse' };
       const a = map[e.code];
       if (a) {
         e.preventDefault();

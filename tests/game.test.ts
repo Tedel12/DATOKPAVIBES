@@ -63,6 +63,8 @@ function botGame(seed: number): Game {
       // Arrivé devant l'étal : on attend le ramassage.
     }
     g.update(dt, x, z);
+    // Le robot accepte toutes les commandes du téléphone.
+    if (g.offer) g.acceptOffer();
   }
   return g;
 }
@@ -71,6 +73,8 @@ describe('partie complète', () => {
   it.each([11, 22, 33, 44])('graine %i : un joueur qui suit le guide livre sans perdre trop d’étoiles', (seed) => {
     const g = botGame(seed);
     expect(g.over?.reason).toBe('time');
-    expect(g.delivered).toBeGreaterThan(5);
+    // Livraisons en ville : les trajets sont plus longs qu’au marché seul.
+    expect(g.delivered).toBeGreaterThanOrEqual(4);
+    expect(g.stars).toBe(3);
   }, 30000);
 });

@@ -22,6 +22,10 @@ import { buildDecor, type DecorView } from './world/build/decor';
 import { buildCity, type CityView } from './world/build/city';
 import { buildTraffic, type TrafficView } from './world/build/traffic';
 import { ZemAlert } from './ui/zem-alert';
+import { Phone } from './ui/phone';
+import { buildDoors, type DoorsView } from './world/build/doors';
+import { doorPoint } from './game/orders';
+import { computeTip } from './game/scoring';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
 import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
@@ -97,6 +101,7 @@ async function boot(): Promise<void> {
   const cards = new OrderCards(hud.root);
   const minimap = new Minimap(hud.root);
   const zemAlert = new ZemAlert(hud.root);
+  const phone = new Phone(hud.root);
   const debug = new DebugPanel(ui);
   const fps = new FpsMeter();
 
@@ -108,6 +113,7 @@ async function boot(): Promise<void> {
   let decor: DecorView | null = null;
   let city: CityView | null = null;
   let traffic: TrafficView | null = null;
+  let doors: DoorsView | null = null;
   let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
@@ -156,6 +162,11 @@ async function boot(): Promise<void> {
       scene.remove(traffic.group);
       traffic.dispose();
     }
+    if (doors) {
+      scene.remove(doors.group);
+      doors.dispose();
+    }
+    phone.hide();
     market = generateMarket(seed);
     view = buildMarket(market, kit, { steel, steelNormal }, q);
     scene.add(view.group);
@@ -163,6 +174,8 @@ async function boot(): Promise<void> {
     scene.add(city.group);
     exits = await buildExits(market);
     scene.add(exits.group);
+    doors = buildDoors(market, [peopleBases[0], peopleBases[1], peopleBases[5]], bank);
+    scene.add(doors.group);
     decor = await buildDecor(market);
     scene.add(decor.group);
     minimap.setMarket(market);
@@ -197,26 +210,41 @@ async function boot(): Promise<void> {
   const bindGameEvents = (): void => {
     game.events.on('order', (o) => {
       vibrate([60, 60, 60]);
-      audio.play('phone');
-      hud.toast(`Nouvelle commande : ${o.client}`, 'small');
+      if (!o.phone) audio.play('phone');
+      hud.toast(o.phone ? `Commande acceptée : ${o.address}` : `Nouvelle commande : ${o.client}, ${o.address}`, 'small');
       guideTimer = 0;
     });
-    game.events.on('pickup', ({ item }) => {
+    game.events.on('phone', (o) => {
+      vibrate([80, 80, 80, 80]);
+      audio.play('phone');
+      const hint = computeTip({ items: o.items.length, timeLeft: o.limit * 0.6, timeLimit: o.limit, combo: 1 }).tip;
+      phone.show(o, Math.round((hint * 1.3) / 50) * 50);
+    });
+    game.events.on('phoneEnd', ({ order, accepted }) => {
+      phone.hide();
+      if (!accepted) hud.toast(`${order.client} appellera quelqu'un d'autre`, 'small');
+    });
+    game.events.on('broke', ({ item, price }) => {
+      audio.play('fail', 0, 0.4);
+      hud.toast(`Pas assez d'argent : ${ITEM_BY_ID[item].name} coûte ${price.toLocaleString('fr-FR')} F`, 'bad');
+    });
+    game.events.on('pickup', ({ item, price }) => {
       vibrate(30);
       audio.play('pickup');
-      hud.toast(ITEM_BY_ID[item].name, 'small');
+      hud.toast(`${ITEM_BY_ID[item].name} : -${price.toLocaleString('fr-FR')} F`, 'small');
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
       koffi.react('pick');
       guideTimer = 0;
     });
     game.events.on('full', () => hud.toast('Sac plein !', 'bad'));
-    game.events.on('deliver', ({ tip, fast, combo }) => {
+    game.events.on('deliver', ({ order, tip, fast, combo, refund }) => {
       vibrate([40, 40, 90]);
       audio.play('deliver');
       if (combo > 1) audio.play('combo', 0, 0.8);
       confetti.burst(pos.x, 1.6, pos.z);
       shake = 0.35;
-      hud.toast(`+${tip.toLocaleString('fr-FR')} F`);
+      hud.toast(`+${tip.toLocaleString('fr-FR')} F de pourboire`);
+      hud.toast(`${order.client} rembourse ${refund.toLocaleString('fr-FR')} F`, 'small', 400);
       if (fast) hud.toast('Rapide !', 'small', 350);
       if (combo > 1) hud.toast(`Combo x${combo}`, 'small', 700);
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
@@ -365,12 +393,20 @@ async function boot(): Promise<void> {
     pause();
   });
 
+  phone.onAnswer = (yes) => {
+    if (!running) return;
+    if (yes) game.acceptOffer();
+    else game.refuseOffer();
+  };
+
   input.onAction = (a) => {
     if (a === 'debug') debug.toggle();
     if (a === 'reseed' && running) void newGame(randomSeed());
     if (a === 'pause') pause();
     if (a === 'sprint') sprint();
     if (a === 'noThanks') noThanks();
+    if (a === 'accept' && running) game.acceptOffer();
+    if (a === 'refuse' && running) game.refuseOffer();
   };
 
   const resize = (): void => {
@@ -440,8 +476,6 @@ async function boot(): Promise<void> {
 
   const updateGuide = (): void => {
     const target = game.guideTarget(player.x, player.z);
-    const tracked = game.trackedOrder();
-    exits!.setBeacon(tracked?.exit ?? null, tracked ? game.isReady(tracked) : false);
     if (!target || !save.settings.guide) {
       pathLine.hide();
     } else {
@@ -449,7 +483,7 @@ async function boot(): Promise<void> {
       const path = findPath(market.cells, market.lane, from, target.cell);
       if (path) {
         const pts = [{ x: player.x, z: player.z }, ...path.cells.slice(1).map((c) => ({ x: cellCenter(c % GRID), z: cellCenter(Math.floor(c / GRID)) }))];
-        pathLine.set(pts, target.kind === 'exit' ? '#7bff9a' : '#ffb347');
+        pathLine.set(pts, target.kind === 'door' ? '#7bff9a' : '#ffb347');
       }
     }
     const marked = game.markedStalls(player.x, player.z).map(({ stall, item }) => {
@@ -514,6 +548,9 @@ async function boot(): Promise<void> {
       pathLine.update(dt);
       confetti.update(frameDt);
       exits!.update(frameDt);
+      doors!.update(frameDt, game.orders, game.trackedOrder()?.id ?? null, pos);
+      if (game.offer) phone.update(game.offerLeft / 10);
+      hud.setCash(game.cash);
       lights.follow(pos, player.heading);
       audio.tempo = isRush(game.t) ? 124 : 112;
       const dense = obstacles.dense.some((d) => Math.hypot(pos.x - d.x, pos.z - d.z) < d.r + 4) ? 1 : 0.2 + evening(game.t) * 0.4;
@@ -529,14 +566,14 @@ async function boot(): Promise<void> {
       const movers: { x: number; z: number; kind: 'zem' | 'car' }[] = zems.map((z) => ({ x: z.x, z: z.z, kind: 'zem' as const }));
       for (const c of obstacles.traffic.cars) movers.push({ x: c.x, z: c.z, kind: 'car' });
       const tracked = game.trackedOrder();
-      const ex = tracked ? market.exits.find((e) => e.id === tracked.exit)! : null;
+      const ex = tracked ? doorPoint(market, tracked.door) : null;
       minimap.draw(
         player.x,
         player.z,
         player.heading,
         tpc.yaw,
         mapTargets,
-        ex ? { x: cellCenter(ex.x), z: cellCenter(ex.y) } : null,
+        ex,
         movers,
       );
       fps.tick(frameDt);

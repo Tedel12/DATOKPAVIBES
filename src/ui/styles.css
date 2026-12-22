@@ -105,3 +105,123 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f4a; tou
     filter: brightness(1.45);
   }
 }
+
+/* Argent en poche */
+.capsule .cash.low {
+  color: #e03131;
+}
+.order .who .tag {
+  display: inline-flex;
+  margin-left: 4px;
+}
+.order .who .cost {
+  margin-left: auto;
+  font-size: 11px;
+  color: #2f9e44;
+  font-weight: 800;
+}
+
+/* Téléphone : glisse depuis la gauche, sous les cartes */
+.phone {
+  position: fixed;
+  left: 12px;
+  bottom: 170px;
+  width: 230px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 10px 12px 8px;
+  box-shadow: 0 8px 24px rgba(43, 33, 64, 0.3);
+  border: 3px solid #4c3bcf;
+  transform: translateX(-280px);
+  transition: transform 0.25s ease;
+  z-index: 7;
+  pointer-events: auto;
+  font-weight: 700;
+  color: #2b2140;
+}
+.phone.on {
+  transform: translateX(0);
+  animation: ring 0.5s ease-in-out 3;
+}
+@keyframes ring {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -2deg;
+  }
+  75% {
+    rotate: 2deg;
+  }
+}
+.phone .ph-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.phone .ph-top span {
+  color: #868e96;
+  font-size: 12px;
+}
+.phone .ph-msg {
+  font-size: 12px;
+  margin: 4px 0;
+  color: #4c3bcf;
+}
+.phone .items {
+  display: flex;
+  gap: 4px;
+}
+.phone .ph-addr,
+.phone .ph-money {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.phone .ph-money {
+  justify-content: space-between;
+}
+.phone .ph-money .tip {
+  color: #f08c00;
+}
+.phone .ph-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.phone button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 12px;
+  padding: 7px 0;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.phone .yes {
+  background: #2f9e44;
+}
+.phone .no {
+  background: #e03131;
+}
+.phone .bar {
+  height: 4px;
+  background: #e9ecef;
+  border-radius: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.phone .bar i {
+  display: block;
+  height: 100%;
+  background: #4c3bcf;
+}

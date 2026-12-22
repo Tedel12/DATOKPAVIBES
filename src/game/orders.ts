@@ -1,7 +1,7 @@
 // Commandes : génération, chrono calculé par le plus court chemin (section 2). Pas de Three.js.
 import type { Rng } from '../core/rng';
-import { ITEMS, type ExitId } from '../world/catalog';
-import type { Market, Stall } from '../world/generator';
+import { ITEMS, ITEM_BY_ID } from '../world/catalog';
+import { STREETS, type Market, type Stall } from '../world/generator';
 import { CELL, DIRS, HALF, idx } from '../world/grid';
 import { distanceField, type PathOptions } from '../world/pathfinding';
 
@@ -19,10 +19,22 @@ export interface Order {
   id: number;
   client: string;
   items: OrderItem[];
-  exit: ExitId;
+  /** Index de la porte de la cliente (Market.doors). */
+  door: number;
+  /** Adresse affichée : « 12, Rue des Cocotiers ». */
+  address: string;
+  /** Commande reçue par téléphone (pourboire majoré). */
+  phone: boolean;
+  /** Prix des articles, avancé par Koffi et remboursé à la livraison. */
+  cost: number;
   limit: number;
   left: number;
 }
+
+/** Majoration du pourboire des commandes acceptées au téléphone. */
+export const PHONE_BONUS = 1.3;
+/** Distance (m) à la porte pour livrer. */
+export const DELIVER_RADIUS = 2.6;
 
 /** Case d'allée devant un étal (là où Koffi se tient pour acheter). */
 export function accessCell(s: Stall): number {
@@ -39,11 +51,22 @@ export function pickupPoint(s: Stall): { x: number; z: number } {
   };
 }
 
-/** Case de livraison d'une sortie : la case centrale, une case vers l'intérieur. */
-export function exitCell(m: Market, id: ExitId): number {
-  const e = m.exits.find((x) => x.id === id)!;
-  const [dx, dy] = DIRS[e.inward];
-  return idx(e.x + dx, e.y + dy);
+/** Case de trottoir devant la porte d'une cliente. */
+export function doorCell(m: Market, door: number): number {
+  const d = m.doors[door];
+  return idx(d.x, d.y);
+}
+
+/** Point (m) où attend la cliente : sur le trottoir, contre sa porte. */
+export function doorPoint(m: Market, door: number): { x: number; z: number } {
+  const d = m.doors[door];
+  const [dx, dy] = DIRS[d.face];
+  return { x: d.x * CELL - HALF + CELL / 2 + dx * 0.45, z: d.y * CELL - HALF + CELL / 2 + dy * 0.45 };
+}
+
+export function addressOf(m: Market, door: number): string {
+  const d = m.doors[door];
+  return `${d.number}, ${d.street}`;
 }
 
 /** Cache de champs de distances pour un marché. */
@@ -70,11 +93,11 @@ function permutations<T>(arr: T[]): T[][] {
 }
 
 /**
- * Longueur (m) du plus court trajet trouvé qui passe par un étal de chaque article puis la sortie.
+ * Longueur (m) du plus court trajet trouvé qui passe par un étal de chaque article puis la porte de la cliente.
  * Pour chaque ordre des articles, on prend l'étal le plus proche à chaque étape ; on garde le meilleur.
  */
-export function orderPathLength(m: Market, dc: DistanceCache, from: number, items: string[], exit: ExitId): number {
-  const target = exitCell(m, exit);
+export function orderPathLength(m: Market, dc: DistanceCache, from: number, items: string[], door: number): number {
+  const target = doorCell(m, door);
   let best = Infinity;
   for (const perm of permutations(items)) {
     let cur = from;
@@ -108,13 +131,46 @@ export function orderTimeLimit(pathLength: number, speed: number, evening: numbe
   return (pathLength / speed) * timeMultiplier(evening) + 8;
 }
 
-/** Tire une nouvelle commande. */
-export function makeOrder(id: number, rng: Rng, m: Market, dc: DistanceCache, from: number, evening: number, capacity: number, speed: number): Order {
+/** Prix total d'une liste d'articles. */
+export const itemsCost = (items: string[]): number => items.reduce((n, i) => n + ITEM_BY_ID[i].price, 0);
+
+/**
+ * Tire une nouvelle commande. Les articles tiennent dans le budget de Koffi (cash) ;
+ * en début de soirée, les clientes habitent le boulevard qui borde le marché.
+ */
+export function makeOrder(
+  id: number,
+  rng: Rng,
+  m: Market,
+  dc: DistanceCache,
+  from: number,
+  evening: number,
+  capacity: number,
+  speed: number,
+  cash = Infinity,
+  phone = false,
+): Order {
   const maxN = Math.min(capacity, evening < 0.25 ? 2 : evening < 0.6 ? 3 : 4);
   const n = rng.int(1, maxN);
-  const items = rng.shuffle(ITEMS.map((i) => i.id)).slice(0, n);
-  const exit = rng.pick(m.exits).id;
-  const len = orderPathLength(m, dc, from, items, exit);
-  const limit = Math.round(orderTimeLimit(len, speed, evening));
-  return { id, client: rng.pick(CLIENTS), items: items.map((i) => ({ id: i, picked: false })), exit, limit, left: limit };
+  const pool = rng.shuffle(ITEMS.map((i) => i.id));
+  const items: string[] = [];
+  let cost = 0;
+  for (const it of pool) {
+    if (items.length >= n) break;
+    if (cost + ITEM_BY_ID[it].price > cash) continue;
+    items.push(it);
+    cost += ITEM_BY_ID[it].price;
+  }
+  // Fauché : la cliente demande quand même l'article le moins cher (elle avancera l'argent).
+  if (!items.length) {
+    const cheap = [...ITEMS].sort((a, b) => a.price - b.price)[0].id;
+    items.push(cheap);
+    cost = ITEM_BY_ID[cheap].price;
+  }
+  const near = m.doors.map((_, k) => k).filter((k) => m.doors[k].street === STREETS[0]);
+  const door = evening < 0.3 && near.length ? rng.pick(near) : rng.int(0, m.doors.length - 1);
+  const len = orderPathLength(m, dc, from, items, door);
+  // Les commandes par téléphone laissent un peu plus de marge (on vient de l'appeler).
+  const limit = Math.round(orderTimeLimit(len, speed, evening) + (phone ? 6 : 0));
+  return { id, client: rng.pick(CLIENTS), items: items.map((i) => ({ id: i, picked: false })), door, address: addressOf(m, door), phone, cost, limit, left: limit };
 }

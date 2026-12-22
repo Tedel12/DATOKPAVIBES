@@ -1,14 +1,20 @@
 // État d'une partie : horloge, commandes, sac, réputation, score. Pas de Three.js.
 import { Emitter } from '../core/events';
 import { mulberry32, type Rng } from '../core/rng';
-import type { ExitId } from '../world/catalog';
+import { ITEM_BY_ID } from '../world/catalog';
 import type { Market } from '../world/generator';
-import { CELL, GRID, HALF, idx, toCell } from '../world/grid';
+import { GRID, idx, toCell } from '../world/grid';
 import { evening, GAME_LENGTH, isRush } from './clock';
-import { accessCell, DistanceCache, exitCell, makeOrder, pickupPoint, type Order } from './orders';
+import { accessCell, DELIVER_RADIUS, DistanceCache, doorCell, doorPoint, makeOrder, PHONE_BONUS, pickupPoint, type Order } from './orders';
 import { computeTip, nextCombo } from './scoring';
 
 export const PICK_TIME = 0.6;
+/** Argent de poche de Koffi en début de soirée (F CFA). */
+export const START_CASH = 15000;
+/** Durée d'une offre au téléphone avant qu'elle n'expire (s). */
+export const PHONE_TIME = 10;
+/** Part du prix remboursée par les vendeuses si la commande est perdue. */
+export const RESALE = 0.7;
 export const PICK_RADIUS = 1.05;
 
 export interface GameOptions {
@@ -23,8 +29,13 @@ export const DEFAULT_OPTIONS: GameOptions = { capacity: 4, maxActive: 2, speed: 
 
 export type GameEvents = {
   order: Order;
-  pickup: { item: string; stall: number; order: Order };
-  deliver: { order: Order; tip: number; fast: boolean; combo: number };
+  pickup: { item: string; stall: number; order: Order; price: number };
+  deliver: { order: Order; tip: number; fast: boolean; combo: number; refund: number };
+  /** Offre d'une cliente au téléphone : accepter ou refuser. */
+  phone: Order;
+  phoneEnd: { order: Order; accepted: boolean };
+  /** Pas assez d'argent pour payer l'article. */
+  broke: { item: string; price: number };
   fail: Order;
   over: { reason: 'time' | 'stars' };
   full: null;
@@ -43,6 +54,11 @@ export class Game {
   t = 0;
   stars = 3;
   score = 0;
+  /** Argent en poche (F CFA). */
+  cash = START_CASH;
+  /** Offre téléphonique en attente et son temps restant. */
+  offer: Order | null = null;
+  offerLeft = 0;
   combo = 1;
   bestCombo = 1;
   delivered = 0;
@@ -55,6 +71,7 @@ export class Game {
   over: GameResult | null = null;
   private nextId = 1;
   private spawnIn = 0.8;
+  private brokeCooldown = 0;
   private rng: Rng;
   /** Étals vendeurs indexés par case d'accès. */
   private stallsByAccess = new Map<number, number[]>();
@@ -107,18 +124,24 @@ export class Game {
     this.t += dt;
     const koffiCell = idx(Math.max(0, Math.min(GRID - 1, toCell(px))), Math.max(0, Math.min(GRID - 1, toCell(pz))));
 
-    // Nouvelles commandes.
-    if (this.orders.length < this.maxActive) {
+    // Offre au téléphone : expire si Koffi ne répond pas.
+    this.brokeCooldown -= dt;
+    if (this.offer) {
+      this.offerLeft -= dt;
+      if (this.offerLeft <= 0) this.refuseOffer();
+    }
+
+    // Nouvelles commandes : automatiques, ou proposées au téléphone (une sur deux environ).
+    if (this.orders.length < this.maxActive && !this.offer) {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0 && this.t < GAME_LENGTH - 15) {
-        const o = makeOrder(this.nextId++, this.rng, this.market, this.dc, koffiCell, evening(this.t), this.opts.capacity, this.opts.speed);
-        // Marge si Koffi est déjà occupé : 85 % du temps restant des autres commandes (plafond 40 s).
-        const busy = Math.max(0, ...this.orders.map((x) => x.left));
-        o.limit = o.left = Math.round(o.limit + Math.min(40, busy * 0.85));
-        this.orders.push(o);
-        if (this.tracked === null || !this.orders.some((x) => x.id === this.tracked)) this.tracked = o.id;
-        this.spawnIn = isRush(this.t) ? 1.5 : 4;
-        this.events.emit('order', o);
+        const phone = this.orders.length > 0 && this.rng.chance(0.5);
+        const o = makeOrder(this.nextId++, this.rng, this.market, this.dc, koffiCell, evening(this.t), this.opts.capacity, this.opts.speed, this.cash - this.committed(), phone);
+        if (phone) {
+          this.offer = o;
+          this.offerLeft = PHONE_TIME;
+          this.events.emit('phone', o);
+        } else this.addOrder(o);
       }
     }
 
@@ -142,16 +165,47 @@ export class Game {
       this.pickProgress = 0;
     }
 
-    // Livraison : dans la zone d'une sortie avec une commande complète pour elle.
-    for (const e of this.market.exits) {
-      const c = exitCell(this.market, e.id);
-      const ex = (c % GRID) * CELL - HALF + CELL / 2;
-      const ez = Math.floor(c / GRID) * CELL - HALF + CELL / 2;
-      if (Math.hypot(px - ex, pz - ez) > 3.2) continue;
-      for (const o of [...this.orders]) if (o.exit === e.id && this.isReady(o)) this.deliver(o);
+    // Livraison : devant la porte de la cliente, avec tous ses articles.
+    for (const o of [...this.orders]) {
+      if (!this.isReady(o)) continue;
+      const d = doorPoint(this.market, o.door);
+      if (Math.hypot(px - d.x, pz - d.z) <= DELIVER_RADIUS) this.deliver(o);
     }
 
     if (this.t >= GAME_LENGTH) this.finish('time');
+  }
+
+  /** Prix des articles encore à acheter dans les commandes actives (argent à garder). */
+  committed(): number {
+    return this.orders.reduce((n, o) => n + o.items.filter((i) => !i.picked).reduce((m, i) => m + ITEM_BY_ID[i.id].price, 0), 0);
+  }
+
+  private addOrder(o: Order): void {
+    // Marge si Koffi est déjà occupé : 85 % du temps restant des autres commandes (plafond 40 s).
+    const busy = Math.max(0, ...this.orders.map((x) => x.left));
+    o.limit = o.left = Math.round(o.limit + Math.min(40, busy * 0.85));
+    this.orders.push(o);
+    if (this.tracked === null || !this.orders.some((x) => x.id === this.tracked)) this.tracked = o.id;
+    this.spawnIn = isRush(this.t) ? 1.5 : 4;
+    this.events.emit('order', o);
+  }
+
+  /** Koffi accepte la commande proposée au téléphone. */
+  acceptOffer(): void {
+    const o = this.offer;
+    if (!o) return;
+    this.offer = null;
+    this.events.emit('phoneEnd', { order: o, accepted: true });
+    this.addOrder(o);
+  }
+
+  /** Koffi refuse (ou laisse sonner) : aucune pénalité, une autre commande viendra. */
+  refuseOffer(): void {
+    const o = this.offer;
+    if (!o) return;
+    this.offer = null;
+    this.spawnIn = 3;
+    this.events.emit('phoneEnd', { order: o, accepted: false });
   }
 
   /** Étal vendeur le plus proche dont le cercle contient Koffi et qui a un article utile. */
@@ -192,8 +246,15 @@ export class Game {
     for (const o of sorted)
       for (const it of o.items)
         if (!it.picked && s.items.includes(it.id)) {
+          const price = ITEM_BY_ID[it.id].price;
+          if (this.cash < price) {
+            if (this.brokeCooldown <= 0) this.events.emit('broke', { item: it.id, price });
+            this.brokeCooldown = 2;
+            return;
+          }
+          this.cash -= price;
           it.picked = true;
-          this.events.emit('pickup', { item: it.id, stall: k, order: o });
+          this.events.emit('pickup', { item: it.id, stall: k, order: o, price });
           return;
         }
   }
@@ -214,9 +275,12 @@ export class Game {
     for (const o of sorted)
       for (const it of o.items)
         if (!it.picked && it.id === item) {
+          const cost = ITEM_BY_ID[item].price;
+          if (this.cash < cost) return false;
           it.picked = true;
+          this.cash -= cost;
           this.score = Math.max(0, this.score - price);
-          this.events.emit('pickup', { item, stall: -1, order: o });
+          this.events.emit('pickup', { item, stall: -1, order: o, price: cost });
           return true;
         }
     return false;
@@ -230,15 +294,23 @@ export class Game {
     this.combo = nextCombo(this.combo, this.lastDelivery, this.t);
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     this.lastDelivery = this.t;
-    const { tip, fast } = computeTip({ items: o.items.length, timeLeft: o.left, timeLimit: o.limit, combo: this.combo, noGuide: this.opts.noGuide });
+    const r = computeTip({ items: o.items.length, timeLeft: o.left, timeLimit: o.limit, combo: this.combo, noGuide: this.opts.noGuide });
+    const tip = o.phone ? Math.round((r.tip * PHONE_BONUS) / 50) * 50 : r.tip;
+    const fast = r.fast;
     this.score += tip;
+    // La cliente rembourse les articles et donne le pourboire.
+    const refund = o.cost;
+    this.cash += refund + tip;
     this.delivered++;
     this.removeOrder(o);
-    this.events.emit('deliver', { order: o, tip, fast, combo: this.combo });
+    this.events.emit('deliver', { order: o, tip, fast, combo: this.combo, refund });
   }
 
   private failOrder(o: Order): void {
     this.stars--;
+    // Les articles déjà payés sont revendus à perte aux vendeuses.
+    const paid = o.items.filter((i) => i.picked).reduce((n, i) => n + ITEM_BY_ID[i.id].price, 0);
+    this.cash += Math.round((paid * RESALE) / 50) * 50;
     this.combo = 1;
     this.removeOrder(o);
     this.events.emit('fail', o);
@@ -259,13 +331,13 @@ export class Game {
 
   /**
    * Prochaine destination de la commande suivie : la case d'accès de l'étal le plus proche
-   * pour un article manquant, ou la case de sortie si tout est ramassé.
+   * pour un article manquant, ou le trottoir devant la cliente si tout est ramassé.
    */
-  guideTarget(px: number, pz: number): { cell: number; kind: 'stall' | 'exit'; exit?: ExitId } | null {
+  guideTarget(px: number, pz: number): { cell: number; kind: 'stall' | 'door'; door?: number } | null {
     const o = this.trackedOrder();
     if (!o) return null;
     const from = idx(Math.max(0, Math.min(GRID - 1, toCell(px))), Math.max(0, Math.min(GRID - 1, toCell(pz))));
-    if (this.isReady(o)) return { cell: exitCell(this.market, o.exit), kind: 'exit', exit: o.exit };
+    if (this.isReady(o)) return { cell: doorCell(this.market, o.door), kind: 'door', door: o.door };
     const f = this.dc.from(from);
     let best = -1;
     let bd = Infinity;

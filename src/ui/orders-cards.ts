@@ -1,6 +1,5 @@
-// Cartes de commande : cliente, articles (cochés au ramassage), sortie, barre de chrono.
+// Cartes de commande : cliente, articles (cochés au ramassage), adresse, avance, barre de chrono.
 import type { Order } from '../game/orders';
-import { EXIT_NAMES } from '../world/catalog';
 import { iconSvg } from './icons';
 
 export class OrderCards {
@@ -38,9 +37,9 @@ export class OrderCards {
       if (c.key !== key) {
         c.key = key;
         c.el.innerHTML = `
-          <div class="who"><span>${o.client}</span></div>
+          <div class="who"><span>${o.client}</span>${o.phone ? `<span class="tag">${iconSvg('phone', 14)}</span>` : ''}<span class="cost">${o.cost.toLocaleString('fr-FR')} F</span></div>
           <div class="items">${o.items.map((i) => `<span class="it ${i.picked ? 'done' : ''}">${iconSvg(i.id, 22)}</span>`).join('')}</div>
-          <div class="exit">${iconSvg(o.exit, 16)}<span>${EXIT_NAMES[o.exit]}</span></div>
+          <div class="exit">${iconSvg('house', 16)}<span>${o.address}</span></div>
           <div class="bar"><i></i></div>`;
         c.bar = c.el.querySelector('.bar i') as HTMLElement;
       }

@@ -48,6 +48,11 @@ const ICONS: Record<string, string> = {
   bolt: `<path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="#fff" ${S}/>`,
   hand: `<path d="M7 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14a1.5 1.5 0 0 1 2.4-1.8z" fill="#fff" ${S}/>`,
   zem: `<circle cx="6" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="2"/><circle cx="18" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 16l4-6h5l3 6M10 10l-1-3h-2M15 10l1.5-3H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.5" cy="5" r="1.8" fill="#ffd43b"/>`,
+  house: `<path d="M3 11l9-7 9 7" fill="none" ${S}/><path d="M5 10v10h14V10" fill="#ffe8cc" ${S}/><rect x="10" y="14" width="4" height="6" fill="#1c7ed6" ${S}/>`,
+  phone: `<rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="#343a40" ${S}/><rect x="8" y="5" width="8" height="12" rx="1" fill="#74c0fc"/><circle cx="12" cy="19.2" r="1" fill="#fff"/>`,
+  wallet: `<rect x="3" y="6" width="18" height="13" rx="2.5" fill="#2f9e44" ${S}/><path d="M15 11h6v4h-6a2 2 0 0 1 0-4z" fill="#b2f2bb" ${S}/><circle cx="16" cy="13" r="1" fill="${O}"/><path d="M5 6l9-3 2 3" fill="none" ${S}/>`,
+  'phone-yes': `<path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  'phone-no': `<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
   menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
 };
 

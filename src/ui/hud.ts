@@ -13,6 +13,8 @@ export class Hud {
   readonly takeBtn: HTMLButtonElement;
   private bubble: HTMLDivElement;
   private bubbleKey = '';
+  private cash: HTMLElement;
+  private shownCash = -1;
   private sprintCool: HTMLDivElement;
   private shown = { money: -1, clock: '', stars: -1, combo: -1 };
 
@@ -22,6 +24,7 @@ export class Hud {
     this.root.innerHTML = `
       <div class="capsule">
         <span class="seg">${iconSvg('coin', 22)}<span class="money">0 F</span></span>
+        <span class="seg">${iconSvg('wallet', 20)}<span class="cash">0 F</span></span>
         <span class="seg">${iconSvg('clock', 20)}<span class="clock">18:00</span></span>
         <span class="stars"></span>
       </div>
@@ -37,6 +40,7 @@ export class Hud {
     const q = <T extends Element>(s: string): T => this.root.querySelector(s) as T;
     this.money = q('.money');
     this.clock = q('.clock');
+    this.cash = q('.cash');
     this.stars = q('.stars');
     this.combo = q('.combo');
     this.sprintBtn = q('.sprint');
@@ -45,6 +49,14 @@ export class Hud {
     this.takeBtn = q('.take');
     this.bubble = q('.bubble');
     this.sprintCool = q('.sprint .cool');
+  }
+
+  /** Argent en poche (sert à payer les articles). */
+  setCash(cash: number): void {
+    if (cash === this.shownCash) return;
+    this.cash.classList.toggle('low', cash < 1000);
+    this.shownCash = cash;
+    this.cash.textContent = `${cash.toLocaleString('fr-FR')} F`;
   }
 
   update(money: number, clock: string, rush: boolean, stars: number, combo: number, sprintCooldown: number): void {
