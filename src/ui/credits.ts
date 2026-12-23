@@ -14,7 +14,6 @@ export const CREDITS: Credit[] = [
   { what: '« Street Shop »', who: 'Mr A McBride (sketchfab.com/lobsterfuric)', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/street-shop-4896f731506e402c81408c4658f30e06' },
   { what: '« Stone Atelier, Two-Storey Shop with Terrace »', who: 'uliana (sketchfab.com/uliana-)', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/stone-atelier-two-storey-shop-with-terrace-1c17febb34cd4953baf8580a0f842b45' },
   { what: 'City Kit Commercial, Roads, Suburban', who: 'Kenney (kenney.nl)', license: 'CC0 1.0', url: 'https://kenney.nl' },
-  { what: 'Ultimate Animated Character Pack', who: 'Quaternius (quaternius.com)', license: 'CC0 1.0', url: 'https://quaternius.com' },
   { what: 'Tôle ondulée, crépi', who: 'ambientCG (ambientcg.com)', license: 'CC0 1.0', url: 'https://ambientcg.com' },
 ];
 

@@ -4,7 +4,7 @@ Référence complète : `docs/CAHIER_DES_CHARGES.md` (lire seulement les section
 
 ## Stack
 Vite + TypeScript strict + Three.js (WebGL 2), Vitest, Howler.js (audio), vite-plugin-pwa. Pas de lib physique (collisions cercle/grille maison), A* maison.
-Assets : `.glb` meshopt, textures WebP (KTX-Software absent ; KTX2 à brancher si `toktx` est installé). Chaîne : `npm run assets` → `scripts/build-assets.mjs` lit `assets-src/` et écrit `public/assets/`. Aucun asset chargé sans passer par ce script. Claude ne télécharge rien.
+Assets : `.glb` meshopt, textures WebP (KTX-Software absent ; KTX2 à brancher si `toktx` est installé). Chaîne : `npm run assets` → `scripts/build-assets.mjs` lit `assets-src/` et écrit `public/assets/`. Aucun asset chargé sans passer par un script (`build-assets`, `rocketbox`, `props`). Téléchargements seulement à la demande explicite de l'utilisateur.
 
 ## Règles de code
 - Pas d'emojis dans le code : icônes SVG dans `src/ui/icons.ts`.
@@ -20,7 +20,7 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 ## Architecture (section 12)
 `src/core` (loop, rng, input, events, save, quality) · `src/assets` (loader, characters) · `src/world` (grid, generator, pathfinding, catalog, kit, build/, pagne-textures) · `src/entities` · `src/game` · `src/render` · `src/audio` · `src/ui` · `tests/`.
 
-## Assets disponibles (assets-src/, tous CC0)
+## Assets disponibles (licences : assets-src/LICENCES.md)
 - Microsoft Rocketbox (MIT, clone partiel dans ~/Developer/Microsoft-Rocketbox) : `npm run assets:rocketbox` → `public/models/characters/` (koffi, police, f1-f6, m1-m6 en plein/_lod/_far + anims.glb). Squelette Bip01, 1 draw call par perso (atlas 2×2).
 - Mint free-3d-models (CC0, `assets-src/mint/`) : `npm run assets:props` → `public/assets/props.glb` (fruits, légumes, ustensiles, meubles).
 - Sketchfab CC BY 4.0 (street_shop, stone_atelier) : crédités, pas encore utilisés. Sources et licences : `assets-src/LICENCES.md` et écran Crédits.
@@ -33,9 +33,8 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 - Textures Canvas : terre battue, bois usé, bâches, rouille, crépi abîmé, asphalte, pavés (pas de textures CC0 équivalentes dans assets-src).
 - Motifs de pagne dessinés dans le shader (pas de vraies textures de tissu).
 - Audio procédural (Web Audio) : musique, ambiance et effets à remplacer par de vrais sons libres.
-- Pas de LOD de maillage (seulement culling par distance des immeubles, foule lointaine figée).
-- Budgets (draw calls, triangles) non mesurés à l'œil sur téléphone : lire le panneau debug (F).
-- Pas de mise en ligne publique (à faire par l'utilisateur).
+- Budgets (draw calls, triangles, FPS) non mesurés sur téléphone : lire le panneau debug (F).
+- Pas de LOD des étals/façades (seulement personnages et marchandises).
 
 ## Journal d'avancement
 - 2026-12-22 : projet initialisé (Vite, TS strict, Three.js, Vitest, ESLint, Prettier), chaîne d'assets opérationnelle (2,44 Mo).
@@ -52,7 +51,7 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 - Extension ville (2026-12-22) : FAIT, validée (« ça marche, continue »). Monde 96×96 cases, marché 56×56 au centre ; boulevard, avenue, rues ; immeubles Kenney à fenêtres éclairées la nuit (patch shader), petits bâtiments en crépi, lampadaires. Voitures (berlines, minibus) sur la voie de droite, freinent devant Koffi, obéissent aux policiers (podium, IK des bras). Alerte zems (pastilles en bord d'écran + mini-carte). Livraison à la porte de la cliente (adresse), commandes au téléphone (Accepter/Refuser, 10 s, +30 %). Argent de poche (15 000 F) : Koffi paie les articles, la cliente rembourse + pourboire. Dialogues (T, 1-4) : marchandage, friandises et accessoires pour Koffi, policier qui montre le chemin, passants.
   - Choix : livraisons plus longues → robot de test ≥ 4 livraisons sans perte d'étoile ; marge « occupé » 85 % plafonnée à 40 s.
 - Étape 5 (2026-12-22) : FAIT. Boutique 6 achats (pourboires cumulés), vélo/moto (IK jambes et bras, ruelles fermées), écran titre avec choix du véhicule, réglages, guide 4 cartes, menu pause.
-- Étape 6 (2026-12-22) : en cours. PWA (vite-plugin-pwa, icône générée par build-assets), mode léger proposé sous 40 FPS.
+- Étape 6 (2026-12-23) : FAIT sauf mesures sur téléphone. PWA (vite-plugin-pwa, icône générée par build-assets), mode léger proposé sous 40 FPS, déploiement GitHub Pages (`.github/workflows/deploy.yml`, `BASE_PATH=/DATOKPAVIBES/`) à chaque push sur master : https://tedel12.github.io/DATOKPAVIBES/ (dépôt Tedel12/DATOKPAVIBES).
 - Visuel (2026-12-22, demande « réalisme stylisé, fluide ») : AO précalculée (sommets des étals + ombres de contact au sol), ombres calées sur les texels, textures Canvas enrichies (bois usé, bâche délavée/déchirée, tôle rouillée, sol avec traces, crépi abîmé), variation par étal (UV, taille, inclinaison), bâches affaissées, parasols, accessoires instanciés, pagnes à motifs en shader, ciel (soleil bas, brume, nuages), poussière, post-traitement (bloom demi-résolution, étalonnage, vignette) en haute qualité, qualité auto bas/moyen/haut qui baisse en direct sous 32 FPS.
   - Non vérifié à l'œil par Claude (extension Chrome non connectée).
 - Boucle « tournées » (2026-12-22, retours utilisateur) : commandes uniquement au téléphone (lot de 3, 4 avec la boutique), achats au marché, chrono lancé à la sortie du marché, livraisons une par une (bandeau d'objectif, chemin vert, balise à la porte), puis retour pour la tournée suivante. Achats : raison affichée quand ça échoue ; vendeuse qui oriente ; bouton « Parler (T) » nommé. Étals : marchandises détaillées à moins de 16 m (2 variantes par zone), vendeuses animées dans le shader (buste, bras qui sert), clientes devant un étal sur trois. Correctifs : shader des pastilles (cause des achats invisibles), panneaux de zone à l'envers.

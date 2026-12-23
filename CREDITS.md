@@ -5,10 +5,9 @@ Détail fichier par fichier : `assets-src/LICENCES.md`. Licences : CC0 1.0, MIT 
 | Pack | Auteur | Licence | Usage |
 | --- | --- | --- | --- |
 | Microsoft Rocketbox (14 avatars, 15 animations) | Microsoft Corporation | MIT | Koffi, clientes, vendeuses, passants, policier |
-| free-3d-models (40 modèles) | Mint (mint.gg) | CC0 1.0 | Fruits, légumes, ustensiles, mobilier |
-| Street Shop | Mr A McBride (Sketchfab) | CC BY 4.0 | Boutique en ville |
-| Stone Atelier, Two-Storey Shop with Terrace | uliana (Sketchfab) | CC BY 4.0 | Bâtiment en ville |
-| Ultimate Animated Character Pack (glTF) | Quaternius (quaternius.com) | CC0 1.0 | Koffi (retexturé) et les gens du marché, animations |
+| free-3d-models (40 modèles) | Mint (mint.gg) | CC0 1.0 | Fruits, légumes, ustensiles, mobilier (étals, chambre de Koffi) |
+| Street Shop | Mr A McBride (Sketchfab) | CC BY 4.0 | Prévu en ville (pas encore dans le jeu) |
+| Stone Atelier, Two-Storey Shop with Terrace | uliana (Sketchfab) | CC BY 4.0 | Prévu en ville (pas encore dans le jeu) |
 | City Kit Commercial 2.1 | Kenney (kenney.nl) | CC0 1.0 | Façades, immeubles lointains, auvents, parasols |
 | City Kit Roads | Kenney (kenney.nl) | CC0 1.0 | Poteaux électriques, câbles, lampadaires, cônes |
 | City Kit Suburban 2.0 | Kenney (kenney.nl) | CC0 1.0 | Arbres, clôtures, jardinières |
