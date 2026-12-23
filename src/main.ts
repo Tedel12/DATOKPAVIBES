@@ -19,7 +19,7 @@ import { buildMintKit } from './world/build/mint';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED, PHONE_TIME } from './game/state';
-import { evening, formatClock, isRush } from './game/clock';
+import { evening, formatClock, GAME_LENGTH, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
 import { buildCity, type CityView } from './world/build/city';
@@ -45,6 +45,8 @@ import { Lights } from './render/lights';
 import { Sky } from './render/sky';
 import { Markers, makeItemAtlas } from './render/markers';
 import { Exchange } from './render/exchange';
+import { Rain } from './render/rain';
+import { makeShowers, rainAt, type Shower } from './game/weather';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
 import { Dust } from './render/dust';
@@ -134,6 +136,12 @@ async function boot(): Promise<void> {
   scene.add(exchange.group);
   const handPos = new THREE.Vector3();
   let kioskCool = 0;
+  // Averses de la soirée (weather.ts), pluie autour de la caméra (rain.ts).
+  const rain = new Rain(q.level === 'low' ? 900 : 2200);
+  scene.add(rain.mesh);
+  let showers: Shower[] = [];
+  /** Le sol sèche plus lentement que la pluie ne s'arrête. */
+  let wet = 0;
   const koffiHand = (): THREE.Vector3 => {
     if (koffi.hand) return koffi.hand.getWorldPosition(handPos);
     return handPos.set(player.x, 1.1, player.z);
@@ -259,6 +267,7 @@ async function boot(): Promise<void> {
     cards.clear();
     const opts = optionsFor(save);
     game = new Game(market, opts);
+    showers = makeShowers(market.seed ^ Date.now(), GAME_LENGTH);
     const vehicle = opts.noRuelles ? save.vehicle : 'pied';
     baseVehicle = vehicle;
     koffi.setVehicle(vehicle);
@@ -681,6 +690,10 @@ async function boot(): Promise<void> {
         game: () => game,
         scene: () => scene,
         city: () => city,
+        /** Force une averse (0 = sec). */
+        rain: (v: number) => {
+          showers = v > 0 ? [{ start: 0, end: 1e9, peak: v }] : [];
+        },
         /** Joue l'échange billet / article avec un point à 1,6 m devant Koffi. */
         exchange: (item: string) => {
           const v = new THREE.Vector3(player.x + Math.sin(player.heading) * 1.6, 1.2, player.z + Math.cos(player.heading) * 1.6);
@@ -883,7 +896,12 @@ async function boot(): Promise<void> {
       kioskCool -= frameDt;
       if (kioskCool <= 0 && city!.kiosks.some((k) => Math.hypot(k.x - player.x, k.z - player.z) < 4) && audio.line('momo')) kioskCool = 25;
       traffic!.update(frameDt, pos, lights.night);
+      lights.rain = rainAt(showers, game.t);
       lights.setTime(evening(game.t), sky, renderer);
+      rain.update(performance.now() / 1000, tpc.camera.position, lights.rain, lights.night);
+      audio.setRain(lights.rain);
+      wet += (lights.rain - wet) * Math.min(1, frameDt * 0.25);
+      city!.setWet(wet);
       dust.update(performance.now() / 1000, pos, lights.sun.color, lights.night);
       updateBubble();
       hud.showTalk(live && !!talk.target && !dialog.visible && !obstacles.vendeuses.hold, talk.target ? { vendeuse: 'Vendeuse', policier: 'Policier', passant: 'Passant' }[talk.target.kind] : '');

@@ -302,6 +302,29 @@ export class GameAudio {
     }
   }
 
+  private rainGain: GainNode | null = null;
+
+  /** Averse : bruit filtré en continu (d'après Benin3D), volume selon la force de la pluie (0-1). */
+  setRain(v: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.rainGain) {
+      if (v < 0.01) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 2400;
+      f.Q.value = 0.5;
+      this.rainGain = ctx.createGain();
+      this.rainGain.gain.value = 0;
+      src.connect(f).connect(this.rainGain).connect(this.amb);
+      src.start();
+    }
+    this.rainGain.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.4);
+  }
+
   /** Vrai si la réplique enregistrée existe (sinon le dialogue garde son texte habituel). */
   hasLine(key: VoiceLine): boolean {
     return this.samples.lines.has(key);

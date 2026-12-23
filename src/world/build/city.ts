@@ -105,6 +105,8 @@ export interface CityView {
   group: THREE.Group;
   /** Kiosques de dépôt-retrait au bord des rues. */
   kiosks: THREE.Vector3[];
+  /** Sol mouillé (0-1) : goudron et pavés plus sombres et brillants. */
+  setWet(r: number): void;
   update(dt: number, koffi: THREE.Vector3, night: number): void;
   dispose(): void;
 }
@@ -347,6 +349,12 @@ export function buildCity(m: Market, kit: Map<string, Piece>, benin: BeninTextur
   return {
     group,
     kiosks: street.kiosks,
+    setWet(r) {
+      roadMat.roughness = 0.92 - 0.55 * r;
+      roadMat.color.set('#5d5d62').multiplyScalar(1 - 0.3 * r);
+      walkMat.roughness = 0.9 - 0.45 * r;
+      walkMat.color.set('#e6dccd').multiplyScalar(1 - 0.25 * r);
+    },
     update(dt, k, night) {
       cullTimer -= dt;
       if (cullTimer <= 0) {

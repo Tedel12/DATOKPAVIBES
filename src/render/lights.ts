@@ -35,6 +35,9 @@ const ca = new THREE.Color();
 const cb = new THREE.Color();
 const mix = (a: string, b: string, t: number): THREE.Color => ca.set(a).lerp(cb.set(b), t);
 
+const GREY = new THREE.Color('#9aa3a8');
+const GREY_TOP = new THREE.Color('#5d666b');
+
 export class Lights {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
@@ -44,6 +47,8 @@ export class Lights {
   /** 0 = jour, 1 = pleine nuit. */
   night = 0;
   headlamp = false;
+  /** Force de la pluie (0-1) : ciel gris, brume plus proche, soleil voilé. */
+  rain = 0;
 
   constructor(
     private scene: THREE.Scene,
@@ -86,13 +91,15 @@ export class Lights {
     this.hemi.color.copy(mix(a.hemiSky, b.hemiSky, t));
     this.hemi.groundColor.copy(mix(a.hemiGround, b.hemiGround, t));
     this.hemi.intensity = lerp(a.hemiI, b.hemiI);
+    const r = this.rain;
+    this.sun.intensity *= 1 - 0.6 * r;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.copy(mix(a.fog, b.fog, t));
-    fog.near = lerp(a.near, b.near);
-    fog.far = lerp(a.far, b.far) + (this.headlamp ? 14 : 0);
+    fog.color.copy(mix(a.fog, b.fog, t)).lerp(GREY.clone().multiplyScalar(1 - this.night * 0.75), r * 0.7);
+    fog.near = lerp(a.near, b.near) * (1 - 0.5 * r);
+    fog.far = (lerp(a.far, b.far) + (this.headlamp ? 14 : 0)) * (1 - 0.4 * r);
     renderer.toneMappingExposure = lerp(a.exposure, b.exposure);
-    const top = mix(a.top, b.top, t).clone();
-    sky.set(top, mix(a.horizon, b.horizon, t).clone(), this.sunDir, moon);
+    const top = mix(a.top, b.top, t).clone().lerp(GREY_TOP.clone().multiplyScalar(1 - this.night * 0.8), r * 0.8);
+    sky.set(top, mix(a.horizon, b.horizon, t).clone().lerp(GREY.clone().multiplyScalar(1 - this.night * 0.75), r * 0.8), this.sunDir, moon * (1 - r));
     this.night = Math.min(1, Math.max(0, (f - 0.12) / 0.4));
     this.scene.environmentIntensity = 0.35 * (1 - this.night * 0.75);
   }
