@@ -44,6 +44,7 @@ import { applyQuality, createRenderer, makeEnvironment } from './render/renderer
 import { Lights } from './render/lights';
 import { Sky } from './render/sky';
 import { Markers, makeItemAtlas } from './render/markers';
+import { Exchange } from './render/exchange';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
 import { Dust } from './render/dust';
@@ -128,6 +129,14 @@ async function boot(): Promise<void> {
   ui.appendChild(fade);
   const introPos = new THREE.Vector3();
   const markers = new Markers(itemAtlas.texture, itemAtlas.slot);
+  // Échange à l'achat : billet vers la vendeuse, article vers la main de Koffi.
+  const exchange = new Exchange(itemAtlas);
+  scene.add(exchange.group);
+  const handPos = new THREE.Vector3();
+  const koffiHand = (): THREE.Vector3 => {
+    if (koffi.hand) return koffi.hand.getWorldPosition(handPos);
+    return handPos.set(player.x, 1.1, player.z);
+  };
   const pathLine = new PathLine();
   const confetti = new Confetti();
   scene.add(markers.group, pathLine.mesh, confetti.mesh);
@@ -339,8 +348,15 @@ async function boot(): Promise<void> {
       audio.play('fail', 0, 0.4);
       hud.toast(`Pas assez d'argent : ${ITEM_BY_ID[item].name} coûte ${price.toLocaleString('fr-FR')} F`, 'bad');
     });
-    game.events.on('pickup', ({ item, price }) => {
+    game.events.on('pickup', ({ item, price, stall }) => {
       vibrate(30);
+      if (stall >= 0) {
+        // La vendeuse est derrière sa table (people.ts) : sa main au-dessus du plateau.
+        const s = market.stalls[stall];
+        const [dx, dy] = DIRS[Math.max(0, s.face)];
+        const v = new THREE.Vector3(cellCenter(s.x) - dx * 0.2, 1.2, cellCenter(s.y) - dy * 0.2);
+        exchange.buy(item, koffiHand, () => v);
+      }
       audio.play('pickup');
       hud.toast(`${ITEM_BY_ID[item].name} : -${price.toLocaleString('fr-FR')} F`, 'small');
       koffi.setBagFill(game.bagCount(), game.opts.capacity);
@@ -663,6 +679,11 @@ async function boot(): Promise<void> {
       __dd: {
         game: () => game,
         scene: () => scene,
+        /** Joue l'échange billet / article avec un point à 1,6 m devant Koffi. */
+        exchange: (item: string) => {
+          const v = new THREE.Vector3(player.x + Math.sin(player.heading) * 1.6, 1.2, player.z + Math.cos(player.heading) * 1.6);
+          exchange.buy(item, koffiHand, () => v);
+        },
         player: () => player,
         market: () => market,
         doorPoint,
@@ -855,6 +876,7 @@ async function boot(): Promise<void> {
       hazards!.update(dt, pos, lights.night);
       decor!.update(frameDt, lights.night, game.t >= 120);
       city!.update(frameDt, pos, lights.night);
+      exchange.update(frameDt);
       traffic!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
       dust.update(performance.now() / 1000, pos, lights.sun.color, lights.night);

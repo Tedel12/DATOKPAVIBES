@@ -460,6 +460,8 @@ function addAccessory(model: THREE.Object3D, holder: THREE.Group, look: Look, he
 
 export interface KoffiView {
   object: THREE.Group;
+  /** Main droite (os), pour les échanges billet / article. */
+  hand: THREE.Object3D | null;
   setBagFill(n: number, capacity: number): void;
   /** Réaction jouée une fois : chute puis relève (zem), bousculade (porteuse), ramassage. */
   react(kind: 'down' | 'bump' | 'pick'): void;
@@ -702,6 +704,7 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
 
   return {
     object: holder,
+    hand: findBone(model, 'Fist.R') ?? null,
     setOverride(name, loop = true) {
       const clip = name ? bank.get(name, 'm') : undefined;
       if (override && clip && override.getClip() === clip) return;
