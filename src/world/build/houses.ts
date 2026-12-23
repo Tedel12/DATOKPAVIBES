@@ -26,7 +26,11 @@ const enum Kind {
   Slab = 3,
   Tin = 4,
   Bare = 5,
+  /** Portail en tôle (photo en gris, teinte du sommet). */
+  Gate = 6,
 }
+
+const GATES = ['#3d7fb8', '#3f9a5c', '#b03a32', '#aab0b4', '#4a5058', '#2a8fb5', '#d1a53a'];
 
 class Chunk {
   pos: number[] = [];
@@ -95,9 +99,62 @@ interface HouseSpec {
   floors: number;
   /** Bâtiment de rue (acrotère, citerne, fers…) ou simple remplissage. */
   dressed: boolean;
+  /** Concession : mur de clôture et portail, maison en retrait. */
+  compound?: boolean;
+}
+
+/**
+ * Concession : mur de clôture peint (2,4 m) avec un portail en tôle côté rue, la maison en retrait derrière,
+ * un manguier dans la cour. Comme la plupart des maisons de Cotonou.
+ */
+function compound(ch: Chunk, h: HouseSpec, rng: Rng): void {
+  const wallCol = new THREE.Color(rng.pick(WALLS)).convertSRGBToLinear();
+  const seed = Math.floor(rng.next() * 97) + 1;
+  const half = h.w / 2;
+  const WH = 2.4;
+  const n = new THREE.Vector3();
+  for (let k = 0; k < 4; k++) {
+    const a = h.rot + (k * Math.PI) / 2;
+    n.set(Math.sin(a), 0, Math.cos(a));
+    const rx = n.z;
+    const rz = -n.x;
+    const cx = h.x + n.x * half;
+    const cz = h.z + n.z * half;
+    const shade = wallCol.clone().multiplyScalar(k % 2 ? 0.94 : 1);
+    wall(ch, cx - rx * half, cz - rz * half, cx + rx * half, cz + rz * half, 0, WH, n, shade, Kind.Plain, seed, 1);
+    const ix = n.x * 0.2;
+    const iz = n.z * 0.2;
+    wall(ch, cx + rx * half - ix, cz + rz * half - iz, cx - rx * half - ix, cz - rz * half - iz, 0, WH, n.clone().negate(), shade, Kind.Plain, seed, 1);
+    // Chaperon gris sur le mur.
+    const cap = new THREE.Matrix4().compose(new THREE.Vector3(cx - ix / 2, WH + 0.04, cz - iz / 2), new THREE.Quaternion().setFromAxisAngle(up, a), new THREE.Vector3(1, 1, 1));
+    ch.geo(new THREE.BoxGeometry(h.w, 0.08, 0.3), cap, new THREE.Color('#8f8b84').convertSRGBToLinear(), Kind.Bare);
+    if (k === 0) {
+      // Portail à deux battants, posé juste devant le mur (3 m sur 2,2 m).
+      const gw = 1.5;
+      const gc = new THREE.Color(rng.pick(GATES)).convertSRGBToLinear();
+      const ox = cx + n.x * 0.03;
+      const oz = cz + n.z * 0.03;
+      const v = (s: number, y: number, u: number, t: number): number => ch.vert(ox + rx * s, y, oz + rz * s, n, gc, [u, t, 0, Kind.Gate]);
+      ch.quad([v(-gw, 0, 0, 0), v(gw, 0, 1, 0), v(gw, 2.2, 1, 1), v(-gw, 2.2, 0, 1)]);
+    }
+  }
+  // La maison, en retrait au fond de la cour.
+  const f = new THREE.Vector3(Math.sin(h.rot), 0, Math.cos(h.rot));
+  const inner = h.w - 2.4;
+  house(ch, { ...h, x: h.x - f.x * 0.6, z: h.z - f.z * 0.6, w: inner, compound: false }, rng);
+  // Manguier dans un coin de la cour.
+  const r = new THREE.Vector3(f.z, 0, -f.x);
+  const side = rng.chance(0.5) ? 1 : -1;
+  const tx = h.x + f.x * (half - 0.7) + r.x * side * (half - 0.7);
+  const tz = h.z + f.z * (half - 0.7) + r.z * side * (half - 0.7);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  ch.geo(new THREE.CylinderGeometry(0.12, 0.18, 2.6, 6), m.compose(new THREE.Vector3(tx, 1.3, tz), q, new THREE.Vector3(1, 1, 1)), new THREE.Color('#5a4330').convertSRGBToLinear(), Kind.Bare);
+  ch.geo(new THREE.IcosahedronGeometry(1.4, 1), m.compose(new THREE.Vector3(tx, 3.3, tz), q, new THREE.Vector3(1, 0.75, 1)), new THREE.Color('#5a9a4c').convertSRGBToLinear(), Kind.Bare);
 }
 
 function house(ch: Chunk, h: HouseSpec, rng: Rng): void {
+  if (h.compound) return compound(ch, h, rng);
   const wallCol = new THREE.Color(rng.pick(WALLS)).convertSRGBToLinear();
   const seed = Math.floor(rng.next() * 97) + 1;
   const H = h.floors * LEVEL;
@@ -203,6 +260,7 @@ function houseMaterial(tex: BeninTextures, night: { value: number }): THREE.Mesh
     s.uniforms.uEnduit = { value: tex.enduit };
     s.uniforms.uTole = { value: tex.tole };
     s.uniforms.uDalle = { value: tex.dalle };
+    s.uniforms.uPortail = { value: tex.portail };
     s.uniforms.uNight = night;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aFac;\nvarying vec4 vFac;\nvarying vec3 vHPos;')
@@ -213,7 +271,7 @@ function houseMaterial(tex: BeninTextures, night: { value: number }): THREE.Mesh
         `#include <common>
         varying vec4 vFac;
         varying vec3 vHPos;
-        uniform sampler2D uFacade, uEnduit, uTole, uDalle;
+        uniform sampler2D uFacade, uEnduit, uTole, uDalle, uPortail;
         uniform float uNight;
         float hh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`,
       )
@@ -268,6 +326,10 @@ function houseMaterial(tex: BeninTextures, night: { value: number }): THREE.Mesh
             diffuseColor.rgb *= max(vec3(0.0), 1.0 + (textureGrad(uDalle, gR / 6.0, dRx / 6.0, dRy / 6.0).rgb * 2.0 - 1.0) * 1.1);
           } else if (kind > 3.5 && kind < 4.5) {
             diffuseColor.rgb *= max(vec3(0.0), 1.0 + (textureGrad(uTole, gR / 1.8, dRx / 1.8, dRy / 1.8).rgb * 2.0 - 1.0) * 1.1);
+          } else if (kind > 5.5) {
+            // Portail : la photo en gris (moyenne 0,8) module la peinture ; bas du portail un peu sali.
+            diffuseColor.rgb *= pow(textureGrad(uPortail, gR, dRx, dRy).r / 0.8, 1.6) * 1.1;
+            diffuseColor.rgb *= mix(0.75, 1.0, smoothstep(0.0, 0.25, gR.y));
           }
         }`,
       );
@@ -284,7 +346,16 @@ export interface HousesView {
  * Maisons de rue (immeubles du générateur qui ne sont pas des tours Kenney) et maisons de remplissage
  * (cœur des pâtés). `night` : uniforme partagé des fenêtres allumées.
  */
-export function buildHouses(buildings: Building[], fillers: number[], seed: number, tex: BeninTextures, night: { value: number }): HousesView {
+export interface HouseOptions {
+  /** Étages (min, max) imposés ; sinon selon la taille et la hauteur du générateur. */
+  floors?: [number, number];
+  /** Part des maisons de 3 cases en concession (mur et portail) ; 0 par défaut. */
+  compounds?: number;
+  /** Cases des portes de clientes : pas de concession devant (la porte serait dans le mur). */
+  doors?: { x: number; y: number }[];
+}
+
+export function buildHouses(buildings: Building[], fillers: number[], seed: number, tex: BeninTextures, night: { value: number }, opts: HouseOptions = {}): HousesView {
   const rng = mulberry32(seed ^ 0xb3a1);
   const group = new THREE.Group();
   const chunks = new Map<string, Chunk>();
@@ -296,8 +367,10 @@ export function buildHouses(buildings: Building[], fillers: number[], seed: numb
   };
   for (const b of buildings) {
     // Cotonou : surtout du R+1 au R+3 ; les « tours » du générateur deviennent des R+3 / R+4.
-    const floors = b.tall ? rng.int(3, 5) : b.size === 2 ? rng.int(1, 2) : rng.int(1, 3);
-    house(chunkAt(b.x, b.z), { x: b.x, z: b.z, rot: b.rot, w: b.size * CELL - 0.12, floors, dressed: true }, rng);
+    const floors = opts.floors ? rng.int(...opts.floors) : b.tall ? rng.int(3, 5) : b.size === 2 ? rng.int(1, 2) : rng.int(1, 3);
+    const nearDoor = (opts.doors ?? []).some((d) => Math.hypot(cellCenter(d.x) - b.x, cellCenter(d.y) - b.z) < (b.size * CELL) / 2 + CELL + 0.1);
+    const compound = b.size === 3 && !nearDoor && rng.chance(opts.compounds ?? 0);
+    house(chunkAt(b.x, b.z), { x: b.x, z: b.z, rot: b.rot, w: b.size * CELL - 0.12, floors: compound ? Math.min(floors, 2) : floors, dressed: true, compound }, rng);
   }
   for (const c of fillers) {
     const x = cellCenter(c % GRID);

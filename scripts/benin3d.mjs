@@ -30,6 +30,14 @@ for (const [w, dir] of [
   await write(sharp(path.join(SRC, 'ia/facades.webp')).resize(w, (w * 3) / 8).webp({ quality: 84, alphaQuality: 90, effort: 5 }), path.join(OUT, `${dir}facades.webp`));
 }
 
+// Façade du marché Dantokpa (photo « Marché Dantokpa (vue arrière) », jbdodane, Wikimedia Commons, CC BY 2.0).
+for (const [w, dir] of [
+  [2048, ''],
+  [1024, 'low/'],
+]) {
+  await write(sharp(path.join(SRC, 'dantokpa-facade.jpg')).resize(w).webp({ quality: 80 }), path.join(OUT, `${dir}dantokpa.webp`));
+}
+
 const TEX = [
   ['ph/sol.jpg', 'sable'],
   ['ph/bitume.jpg', 'bitume'],
@@ -45,4 +53,4 @@ for (const [src, name] of TEX) {
   await write(sharp(path.join(SRC, src)).resize(hi, hi).webp({ quality: 80 }), path.join(OUT, `${name}.webp`));
   await write(sharp(path.join(SRC, src)).resize(hi / 2, hi / 2).webp({ quality: 78 }), path.join(OUT, `low/${name}.webp`));
 }
-console.log(`Benin3D : ${TEX.length + 1} textures, ${(bytes / 1024).toFixed(0)} Ko (deux tailles comprises)`);
+console.log(`Benin3D : ${TEX.length + 2} textures, ${(bytes / 1024).toFixed(0)} Ko (deux tailles comprises)`);

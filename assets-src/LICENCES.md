@@ -28,9 +28,9 @@ Source : https://github.com/MuriellekPINSO/Benin3D (Murielle K. Pinso). Le dép�
 | Fichier | Contenu | Origine indiquée par Benin3D |
 | --- | --- | --- |
 | `textures/ia/facades.webp` | Atlas 8 × 3 de façades (rez-de-chaussée, étages) détourées | Images générées par l'autrice (Higgsfield / Seedream) |
-| `textures/ia/tole.jpg`, `dalle.jpg`, `portail.jpg` (+ enduit, sol, tuiles non utilisés) | Détails gris moyen | Idem |
+| `textures/ia/tole.jpg`, `dalle.jpg`, `portail.jpg` (portails des concessions ; enduit, sol, tuiles non utilisés) | Détails gris moyen | Idem |
 | `textures/ph/sol.jpg`, `bitume.jpg`, `enduit.jpg`, `trottoir.jpg` (+ reliefs `-n`) | Scans playground_sand, asphalt_02, white_stucco_02, pavés | Poly Haven, CC0 1.0 |
-| `textures/dantokpa-facade.jpg` | Façade du marché Dantokpa (non utilisée pour l'instant) | « Marché Dantokpa (vue arrière) », jbdodane, Wikimedia Commons, **CC BY 2.0** (attribution obligatoire si utilisée) |
+| `textures/dantokpa-facade.jpg` | Façade du grand bâtiment du marché (côté nord, `public/assets/benin/dantokpa.webp`) | « Marché Dantokpa (vue arrière) », jbdodane, https://commons.wikimedia.org/wiki/File:March%C3%A9_Dantokpa_(vue_arri%C3%A8re).jpg, **CC BY 2.0** (attribution obligatoire : écran Crédits et CREDITS.md) |
 | `audio/voix/01.m4a` à `21.m4a` | Phrases de vendeuses (voix de l'autrice) ; 01-05, 03, 10-12, 14, 19-21 utilisées | Enregistrées par l'autrice |
 
 Exclus volontairement : musiques du dépôt (`agolo.mp3`, œuvre protégée ; `radio.mp3`, origine inconnue), logos de marques réelles, données Google.

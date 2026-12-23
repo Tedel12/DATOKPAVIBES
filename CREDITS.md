@@ -14,6 +14,7 @@ Détail fichier par fichier : `assets-src/LICENCES.md`. Licences : CC0 1.0, MIT 
 | CorrugatedSteel009 | ambientCG (ambientcg.com) | CC0 1.0 | Tôle ondulée des étals |
 | Plaster003 | ambientCG (ambientcg.com) | CC0 1.0 | Crépi (chambre de Koffi) |
 | Benin3D : atlas de façades de Cotonou, tôle, dalle, 13 voix de vendeuses | Murielle K. Pinso (github.com/MuriellekPINSO/Benin3D) | Reprise autorisée par l'autrice | Maisons de la ville, toits, cris et répliques des vendeuses |
+| « Marché Dantokpa (vue arrière) » (photo) | jbdodane, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:March%C3%A9_Dantokpa_(vue_arri%C3%A8re).jpg) | CC BY 2.0 (attribution obligatoire) | Façade du grand bâtiment, côté nord du marché |
 | playground_sand, asphalt_02, white_stucco_02, pavés | Poly Haven (polyhaven.com), préparés par Benin3D | CC0 1.0 | Sable du marché, goudron, enduit, trottoirs |
 
 Créations originales du projet (code) : motifs de pagne, enseignes, étals, marchandises, sons et musique provisoires.

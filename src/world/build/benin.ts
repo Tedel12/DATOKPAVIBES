@@ -15,14 +15,20 @@ export interface BeninTextures {
   tole: THREE.Texture;
   dalle: THREE.Texture;
   portail: THREE.Texture;
+  /** Photo de la façade du grand bâtiment du marché (jbdodane, CC BY 2.0), en couleur. */
+  dantokpa: THREE.Texture;
 }
 
 export async function loadBenin(quality: Quality): Promise<BeninTextures> {
-  const names = ['facades', 'sable', 'bitume', 'enduit', 'trottoir', 'tole', 'dalle', 'portail'] as const;
-  const tex = await Promise.all(names.map((n) => loadBeninTexture(n, quality, n === 'facades' || n === 'trottoir')));
+  const names = ['facades', 'sable', 'bitume', 'enduit', 'trottoir', 'tole', 'dalle', 'portail', 'dantokpa'] as const;
+  const tex = await Promise.all(names.map((n) => loadBeninTexture(n, quality, n === 'facades' || n === 'trottoir' || n === 'dantokpa')));
   const out = Object.fromEntries(names.map((n, i) => [n, tex[i]])) as unknown as BeninTextures;
   // L'atlas ne se répète pas : chaque case est lue avec ses propres dérivées (textureGrad).
   out.facades.wrapS = out.facades.wrapT = THREE.ClampToEdgeWrapping;
+  out.portail.wrapS = out.portail.wrapT = THREE.ClampToEdgeWrapping;
+  // Façade du marché : répétée en miroir le long du bâtiment (pas de raccord visible), jamais en hauteur.
+  out.dantokpa.wrapS = THREE.MirroredRepeatWrapping;
+  out.dantokpa.wrapT = THREE.ClampToEdgeWrapping;
   return out;
 }
 

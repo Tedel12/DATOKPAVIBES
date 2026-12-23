@@ -690,6 +690,10 @@ async function boot(): Promise<void> {
         game: () => game,
         scene: () => scene,
         city: () => city,
+        /** Oriente la caméra (captures de test). */
+        yaw: (y: number) => {
+          tpc.yaw = y;
+        },
         /** Force une averse (0 = sec). */
         rain: (v: number) => {
           showers = v > 0 ? [{ start: 0, end: 1e9, peak: v }] : [];

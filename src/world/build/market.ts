@@ -1,6 +1,8 @@
 // Assemblage 3D du marché à partir de la grille et du kit. Lit l'état, ne le modifie pas.
 import * as THREE from 'three';
 import { addGroundDetail, type BeninTextures } from './benin';
+import { buildHouses } from './houses';
+import { windowNight } from './city';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/rng';
 import type { QualitySettings } from '../../core/quality';
@@ -330,42 +332,61 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     if (!blocked(idx(A, t), idx(A, t + 1))) placements.push({ x: -MHALF, z: along, rot: Math.PI / 2 });
     if (!blocked(idx(B, t), idx(B, t + 1))) placements.push({ x: MHALF, z: along, rot: -Math.PI / 2 });
   }
-  const byType = new Map<string, { x: number; z: number; rot: number; s: number }[]>();
-  for (const p of placements) {
-    const type = rng.pick(FACADE_TYPES);
-    if (!byType.has(type)) byType.set(type, []);
-    byType.get(type)!.push({ ...p, s: 4.3 + rng.next() * 0.3 });
-  }
   const signsGeo: THREE.BufferGeometry[] = [];
-  for (const [type, list] of byType) {
-    const piece = kit.get(type);
-    if (!piece) continue;
-    const im = new THREE.InstancedMesh(piece.geometry, piece.material, list.length);
-    list.forEach((p, j) => {
-      // Recul : la façade avant tombe au bord intérieur de la rangée de murs.
-      const back = -2 * CELL + 0.47 * p.s;
-      const nx = Math.sin(p.rot);
-      const nz = Math.cos(p.rot);
-      const px = p.x - nx * back;
-      const pz = p.z - nz * back;
-      im.setMatrixAt(j, compose(px, 0, pz, p.rot, p.s));
-      im.setColorAt(j, new THREE.Color(rng.pick(FACADE_TINTS)));
-      // Enseigne peinte sur une façade sur trois.
-      if (rng.chance(0.4)) {
-        const k = rng.int(0, SIGN_TEXTS.length - 1);
-        const g = new THREE.PlaneGeometry(3.2, 0.8);
-        const uv = g.getAttribute('uv');
-        const u0 = (k % 2) * 0.5;
-        const v0 = 1 - (Math.floor(k / 2) + 1) * 0.25;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.5, v0 + uv.getY(i) * 0.25);
-        g.rotateY(p.rot);
-        g.translate(p.x + nx * (2 * CELL + 0.06), 2.6 + rng.next() * 0.5, p.z + nz * (2 * CELL + 0.06));
-        signsGeo.push(g);
-      }
-    });
-    im.castShadow = false;
-    im.receiveShadow = shadows;
-    group.add(im);
+  // Enseigne peinte sur une façade sur trois, au-dessus du rez-de-chaussée, côté marché.
+  const addSign = (p: { x: number; z: number; rot: number }): void => {
+    if (!rng.chance(0.4)) return;
+    const nx = Math.sin(p.rot);
+    const nz = Math.cos(p.rot);
+    const k = rng.int(0, SIGN_TEXTS.length - 1);
+    const g = new THREE.PlaneGeometry(3.2, 0.8);
+    const uv = g.getAttribute('uv');
+    const u0 = (k % 2) * 0.5;
+    const v0 = 1 - (Math.floor(k / 2) + 1) * 0.25;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.5, v0 + uv.getY(i) * 0.25);
+    g.rotateY(p.rot);
+    g.translate(p.x + nx * (2 * CELL + 0.06), 2.6 + rng.next() * 0.5, p.z + nz * (2 * CELL + 0.06));
+    signsGeo.push(g);
+  };
+  if (benin) {
+    // Côté nord : le grand bâtiment du marché Dantokpa (photo de jbdodane, CC BY 2.0) ;
+    // les trois autres côtés : maisons de Cotonou tournées vers les étals (houses.ts).
+    const north = placements.filter((p) => p.rot === 0);
+    const rest = placements.filter((p) => p.rot !== 0);
+    group.add(dantokpaBuilding(north, benin, own));
+    const border = buildHouses(
+      rest.map((p) => ({ x: p.x + Math.sin(p.rot) * CELL, z: p.z + Math.cos(p.rot) * CELL, rot: p.rot, size: 2, tall: false })),
+      [],
+      m.seed ^ 0x3d,
+      benin,
+      windowNight,
+      { floors: [2, 3] },
+    );
+    group.add(border.group);
+    own(border);
+    rest.forEach(addSign);
+  } else {
+    const byType = new Map<string, { x: number; z: number; rot: number; s: number }[]>();
+    for (const p of placements) {
+      const type = rng.pick(FACADE_TYPES);
+      if (!byType.has(type)) byType.set(type, []);
+      byType.get(type)!.push({ ...p, s: 4.3 + rng.next() * 0.3 });
+    }
+    for (const [type, list] of byType) {
+      const piece = kit.get(type);
+      if (!piece) continue;
+      const im = new THREE.InstancedMesh(piece.geometry, piece.material, list.length);
+      list.forEach((p, j) => {
+        // Recul : la façade avant tombe au bord intérieur de la rangée de murs.
+        const back = -2 * CELL + 0.47 * p.s;
+        im.setMatrixAt(j, compose(p.x - Math.sin(p.rot) * back, 0, p.z - Math.cos(p.rot) * back, p.rot, p.s));
+        im.setColorAt(j, new THREE.Color(rng.pick(FACADE_TINTS)));
+        addSign(p);
+      });
+      im.castShadow = false;
+      im.receiveShadow = shadows;
+      group.add(im);
+    }
   }
   if (signsGeo.length) {
     const atlas = own(makeSignAtlas());
@@ -491,4 +512,49 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
 
 function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+}
+
+/**
+ * Le grand bâtiment du marché (côté nord) : 4 m de profondeur sur la rangée de murs, 7,8 m de haut ;
+ * la photo court le long de la façade (répétée en miroir), dalle et pignons en béton.
+ */
+function dantokpaBuilding(segs: { x: number; z: number; rot: number }[], benin: BeninTextures, own: <T extends { dispose(): void }>(o: T) => T): THREE.Group {
+  const g = new THREE.Group();
+  if (!segs.length) return g;
+  const H = 7.8;
+  const SPAN = 28; // largeur couverte par la photo (m), d'après ses proportions
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const nrm: number[] = [];
+  const plain: THREE.BufferGeometry[] = [];
+  const has = new Set(segs.map((p) => Math.round(p.x)));
+  const quad = (a: number[], b: number[], c: number[], d: number[], n: number[], u0: number, u1: number): void => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+    for (let i = 0; i < 6; i++) nrm.push(...n);
+  };
+  for (const p of segs) {
+    const x0 = p.x - CELL;
+    const x1 = p.x + CELL;
+    const zf = p.z + 2 * CELL; // façade côté marché
+    const zb = p.z; // dos, côté ville
+    quad([x0, 0, zf], [x1, 0, zf], [x1, H, zf], [x0, H, zf], [0, 0, 1], x0 / SPAN, x1 / SPAN);
+    quad([x1, 0, zb], [x0, 0, zb], [x0, H, zb], [x1, H, zb], [0, 0, -1], -x1 / SPAN, -x0 / SPAN);
+    plain.push(new THREE.PlaneGeometry(2 * CELL, 2 * CELL).rotateX(-Math.PI / 2).translate(p.x, H, p.z + CELL));
+    // Pignon en béton là où le bâtiment s'arrête (sortie du marché).
+    for (const s of [-1, 1])
+      if (!has.has(Math.round(p.x + s * 2 * CELL)))
+        plain.push(new THREE.PlaneGeometry(2 * CELL, H).rotateY((s * Math.PI) / 2).translate(p.x + s * CELL, H / 2, p.z + CELL));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const front = new THREE.Mesh(own(geo), own(new THREE.MeshStandardMaterial({ map: benin.dantokpa, roughness: 0.95 })));
+  front.receiveShadow = true;
+  g.add(front);
+  const slabGeo = own(mergeGeometries(plain)!);
+  for (const p of plain) p.dispose();
+  g.add(new THREE.Mesh(slabGeo, own(new THREE.MeshStandardMaterial({ color: '#9b958b', roughness: 0.95, side: THREE.DoubleSide }))));
+  return g;
 }

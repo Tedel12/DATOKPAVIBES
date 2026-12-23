@@ -247,7 +247,7 @@ export function buildCity(m: Market, kit: Map<string, Piece>, benin: BeninTextur
   }
 
   // Maisons de rue et de remplissage : murs peints, façades de Cotonou, toits (houses.ts).
-  const houses = buildHouses(streetHouses, m.fillers, m.seed, benin, windowNight);
+  const houses = buildHouses(streetHouses, m.fillers, m.seed, benin, windowNight, { compounds: 0.4, doors: m.doors });
   group.add(houses.group);
   own.push(houses);
   // Bord des rues : kiosques, kpayo, vulcanisateurs, conteneurs (street.ts).
