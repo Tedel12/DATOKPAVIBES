@@ -8,7 +8,12 @@ interface AudioManifest {
   ambience: string | null;
   sfx: Record<string, string>;
   calls: string[];
+  /** Répliques des vendeuses (voix enregistrées, scripts/build-audio.mjs, dossier lines/). */
+  lines?: Record<string, string>;
 }
+
+/** Répliques enregistrées : la clé, et le texte affiché quand elle est dite. */
+export type VoiceLine = 'regarde' | 'pascher' | 'rabais' | 'aurevoir' | 'nonmerci' | 'payer' | 'momo';
 
 type Sfx = 'pickup' | 'deliver' | 'horn' | 'splash' | 'basin' | 'combo' | 'phone' | 'bump' | 'fail' | 'crash' | 'click';
 
@@ -40,7 +45,13 @@ export class GameAudio {
   /** Tempo en BPM, accéléré dans la dernière minute. */
   tempo = 112;
   /** Échantillons chargés (vrais sons) ; vides tant que rien n'est fourni. */
-  private samples: { music?: AudioBuffer; ambience?: AudioBuffer; sfx: Map<string, AudioBuffer>; calls: AudioBuffer[] } = { sfx: new Map(), calls: [] };
+  private samples: { music?: AudioBuffer; ambience?: AudioBuffer; sfx: Map<string, AudioBuffer>; calls: AudioBuffer[]; lines: Map<string, AudioBuffer> } = {
+    sfx: new Map(),
+    calls: [],
+    lines: new Map(),
+  };
+  /** Dernière réplique dite (pour ne pas couvrir une phrase par une autre). */
+  private lineUntil = 0;
   private musicSrc: AudioBufferSourceNode | null = null;
   private synthAmb: GainNode | null = null;
   soundOn = true;
@@ -95,7 +106,8 @@ export class GameAudio {
     const ext = opus ? 'webm' : 'mp3';
     const load = async (name: string): Promise<AudioBuffer | undefined> => {
       try {
-        const r = await fetch(`${base}${name}.${ext}`);
+        // Les noms avec extension (.m4a copiés sans ffmpeg) sont pris tels quels.
+        const r = await fetch(`${base}${name.includes('.') ? name : `${name}.${ext}`}`);
         return r.ok ? await ctx.decodeAudioData(await r.arrayBuffer()) : undefined;
       } catch {
         return undefined;
@@ -106,6 +118,12 @@ export class GameAudio {
       Object.entries(man.sfx).map(async ([k, f]) => {
         const b = await load(f);
         if (b) this.samples.sfx.set(k, b);
+      }),
+    );
+    await Promise.all(
+      Object.entries(man.lines ?? {}).map(async ([k, f]) => {
+        const b = await load(f);
+        if (b) this.samples.lines.set(k, b);
       }),
     );
     for (const f of man.calls) {
@@ -282,6 +300,23 @@ export class GameAudio {
       this.timer = 0.15 + Math.random() * (0.6 - density * 0.4);
       this.murmur();
     }
+  }
+
+  /** Vrai si la réplique enregistrée existe (sinon le dialogue garde son texte habituel). */
+  hasLine(key: VoiceLine): boolean {
+    return this.samples.lines.has(key);
+  }
+
+  /** Dit une réplique enregistrée de vendeuse ; rien si elle manque ou si une autre est en cours. */
+  line(key: VoiceLine, pan = 0): boolean {
+    const b = this.samples.lines.get(key);
+    if (!this.ctx || !this.soundOn || !b) return false;
+    const now = this.ctx.currentTime;
+    if (now < this.lineUntil) return false;
+    this.lineUntil = now + b.duration;
+    this.callCooldown = Math.max(this.callCooldown, b.duration + 2);
+    this.playBuffer(b, pan, 1);
+    return true;
   }
 
   /**

@@ -26,15 +26,19 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 - Sketchfab CC BY 4.0 (street_shop, stone_atelier) : crédités, pas encore utilisés. Sources et licences : `assets-src/LICENCES.md` et écran Crédits.
 - Kenney City Kit Commercial / Roads / Suburban (atlas `colormap.png`) : façades, gratte-ciel, auvents, parasols, poteaux, câbles, arbres.
 - ambientCG CorrugatedSteel009 (tôle), Plaster003 (crépi).
+- Benin3D (Murielle K. Pinso, reprise autorisée par l'autrice ; `assets-src/benin3d/`) : `npm run assets:benin` → `public/assets/benin/` (atlas de façades de Cotonou, tôle, dalle, portail ; scans Poly Haven CC0 sable, bitume, enduit, pavés). Voix des vendeuses copiées dans `assets-src/audio/calls|lines/` → `npm run audio`. Exclus : musiques du dépôt, logos de marques, données Google.
 
 ## Provisoires à remplacer
 - Textures WebP au lieu de KTX2 (installer KTX-Software, `toktx`).
 - Étals, marchandises lointaines, cartons/bassines/sacs, poteaux, voitures, vélo, moto, faits en code.
-- Textures Canvas : terre battue, bois usé, bâches, rouille, crépi abîmé, asphalte, pavés (pas de textures CC0 équivalentes dans assets-src).
+- Textures Canvas : terre battue (plan des allées, sable photo par-dessus), bois usé, bâches, rouille.
 - Motifs de pagne dessinés dans le shader (pas de vraies textures de tissu).
 - Audio : sons de synthèse tant que `assets-src/audio/` est vide. Chaîne prête : `npm run audio` (music.*, ambience.*, sfx/<nom>.*, calls/*.* → public/audio/ + manifest.json ; Opus/WebM + MP3 si ffmpeg, sinon .mp3 copiés). Le jeu remplace chaque son de synthèse par le vrai dès qu'il existe.
 - Budgets (draw calls, triangles, FPS) non mesurés sur téléphone : lire le panneau debug (F).
 - Pas de LOD des étals/façades (seulement personnages et marchandises).
+
+## À venir (vision de l'utilisateur, à concevoir avec lui)
+- Koffi aura une vie à côté des livraisons (école, autres activités) ; le job achat-livraison ne se fera qu'à ses heures libres. Ne pas l'implémenter sans sa conception ; garder téléphone et tournées découplables d'un futur emploi du temps.
 
 ## Journal d'avancement
 - 2026-12-22 : projet initialisé (Vite, TS strict, Three.js, Vitest, ESLint, Prettier), chaîne d'assets opérationnelle (2,44 Mo).
@@ -61,3 +65,6 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
   - Points fragiles : orientation/échelle des props Mint (bornes recalées au chargement) ; animation « Standup » non vérifiée à l'œil (SwiftShader lent).
 - Finitions (2026-12-23) : props Mint sur les étals proches (vivres, épices, quincaillerie, chaises/tabourets des vendeuses) via un atlas 8×8 construit au chargement (`build/mint.ts`, 1 appel de dessin par zone et variante). Contour orange de Koffi quand il est caché (2e SkinnedMesh, test de profondeur inversé). Reflets d'ampoules dans les flaques la nuit (shader). Équilibrage : trajets de livraison ×1,3 + 6 s (`LEG_SLACK`) ; robot à 70 % de vitesse : 3 à 5 livraisons, marge 37-61 %. Crochets dev `__dd.skipIntro()`, `__dd.setTime(s)`.
   - Non vérifié à l'image (serveur de dev arrêté) : props Mint, contour, flaques.
+- Benin3D, 1re passe (2026-12-23) : maisons de Cotonou en code (`build/houses.ts`) à la place des immeubles Kenney (sauf 30 % des tours) et des blocs de remplissage : atlas de façades (rideaux métalliques, portails, persiennes, balcons), enduit photo, acrotères, citernes, cages d'escalier, fers à béton, petites maisons à toit de tôle ; 1 appel de dessin par carré de 48 m. Goudron, pavés et sable du marché en photo (`build/benin.ts`, `addGroundDetail`). Voix enregistrées : 6 cris + répliques (accueil, rabais, au revoir, pas d'argent, « Non merci »). Contour de Koffi corrigé (stencil : plus de rayures orange sur son propre corps). Appels plus espacés (offre 18 s, 7-12 s après un oui, 10-16 s après un non). Premier chargement ≈ 6,4 Mo.
+  - Vérifié à l'image (Chrome sans interface, GPU Metal) : rue de jour et de nuit, façades, contour.
+  - Reste de Benin3D : échange billet/article à l'achat, murs de clôture et portails, kiosques MoMo, pluie, façade du marché Dantokpa (CC BY 2.0), personnages Tripo.

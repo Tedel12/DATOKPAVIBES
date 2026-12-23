@@ -29,7 +29,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,glb,webmanifest,json,mp3,webm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,glb,webmanifest,json,mp3,webm,m4a,jpg}'],
         // Versions pleines des figurants Rocketbox : non chargées par le jeu (seuls koffi et police le sont).
         globIgnores: ['**/models/characters/[fm][0-9].glb'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,

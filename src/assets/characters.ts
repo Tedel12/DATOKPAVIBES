@@ -518,7 +518,17 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   const H = holder.userData.height as number;
 
   // Contour : Koffi redessiné en aplat orange là où un étal ou un mur le cache (test de profondeur inversé).
-  const ghostMat = new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  // Le stencil (1 là où Koffi est visible) évite que ses bras, son sac ou sa casquette ne colorent son propre corps.
+  const ghostMat = new THREE.MeshBasicMaterial({
+    color: '#ff7a1a',
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+    depthFunc: THREE.GreaterDepth,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.NotEqualStencilFunc,
+  });
   const ghost = new THREE.SkinnedMesh(body.geometry, ghostMat);
   ghost.bind(body.skeleton, body.bindMatrix);
   ghost.frustumCulled = false;
@@ -677,6 +687,18 @@ export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView
   let reaction: { kind: 'down' | 'bump' | 'pick'; t: number; dur: number } | null = null;
   let override: THREE.AnimationAction | null = null;
   let lean = 0;
+
+  // Tout ce qui fait Koffi (corps, casquette, sac, accessoires) marque le stencil là où il est visible.
+  holder.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || mesh === ghost) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      m.stencilWrite = true;
+      m.stencilRef = 1;
+      m.stencilFunc = THREE.AlwaysStencilFunc;
+      m.stencilZPass = THREE.ReplaceStencilOp;
+    }
+  });
 
   return {
     object: holder,

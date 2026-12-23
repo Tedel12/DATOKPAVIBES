@@ -13,7 +13,8 @@
     "format": "prettier --write src tests scripts",
     "assets:rocketbox": "node scripts/rocketbox.mjs",
     "assets:props": "node scripts/props.mjs",
-    "audio": "node scripts/build-audio.mjs"
+    "audio": "node scripts/build-audio.mjs",
+    "assets:benin": "node scripts/benin3d.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

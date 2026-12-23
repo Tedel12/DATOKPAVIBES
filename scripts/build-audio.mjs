@@ -5,9 +5,11 @@
 //   assets-src/audio/ambience.*         brouhaha du marché en boucle (~30 s)
 //   assets-src/audio/sfx/<nom>.*        effets : pickup, deliver, horn, splash, basin, combo, phone, bump, fail, crash, click
 //   assets-src/audio/calls/*.*          cris de vendeurs (1-2 s chacun, 15 à 25 fichiers, fon et français)
+//   assets-src/audio/lines/<clé>.*      répliques des vendeuses (regarde, pascher, rabais, aurevoir, nonmerci, payer, momo)
 //
 // Avec ffmpeg : chaque son est normalisé, coupé de ses silences (cris) et encodé en Opus/WebM + MP3 (repli iPhone).
-// Sans ffmpeg : les .mp3 sont copiés tels quels (lisibles partout), les autres formats sont ignorés avec un avertissement.
+// Sans ffmpeg : les .mp3 et .m4a (AAC) sont copiés tels quels (lisibles partout) et gardent leur extension dans le
+// manifeste ; les autres formats sont ignorés avec un avertissement.
 // Le jeu garde ses sons de synthèse pour tout ce qui manque.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,12 +25,12 @@ try {
   execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
   ffmpeg = true;
 } catch {
-  console.warn('ffmpeg absent : seuls les .mp3 sont copiés (brew install ffmpeg pour Opus/WebM).');
+  console.warn('ffmpeg absent : seuls les .mp3 et .m4a sont copiés (brew install ffmpeg pour Opus/WebM).');
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
-const manifest = { formats: ffmpeg ? ['webm', 'mp3'] : ['mp3'], music: null, ambience: null, sfx: {}, calls: [] };
+const manifest = { formats: ffmpeg ? ['webm', 'mp3'] : ['mp3'], music: null, ambience: null, sfx: {}, calls: [], lines: {} };
 let bytes = 0;
 
 const list = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => EXT.includes(path.extname(f).toLowerCase())).sort() : []);
@@ -45,11 +47,15 @@ function encode(src, name, kind) {
     execFileSync('ffmpeg', [...common, '-c:a', 'libopus', '-b:a', stereo ? '96k' : '48k', path.join(OUT, `${name}.webm`)]);
     execFileSync('ffmpeg', [...common, '-c:a', 'libmp3lame', '-b:a', stereo ? '112k' : '64k', path.join(OUT, `${name}.mp3`)]);
   } else {
-    if (path.extname(src).toLowerCase() !== '.mp3') {
+    const ext = path.extname(src).toLowerCase();
+    if (ext !== '.mp3' && ext !== '.m4a') {
       console.warn(`  ignoré (pas de ffmpeg) : ${path.relative(SRC, src)}`);
       return null;
     }
-    fs.copyFileSync(src, path.join(OUT, `${name}.mp3`));
+    fs.copyFileSync(src, path.join(OUT, `${name}${ext}`));
+    bytes += fs.statSync(path.join(OUT, `${name}${ext}`)).size;
+    // .m4a : l'extension va dans le manifeste (le jeu ajoute .mp3 ou .webm aux noms sans extension).
+    return ext === '.mp3' ? name : `${name}${ext}`;
   }
   for (const f of fs.readdirSync(OUT)) if (path.parse(f).name === name) bytes += fs.statSync(path.join(OUT, f)).size;
   return name;
@@ -73,7 +79,13 @@ list(path.join(SRC, 'calls')).forEach((f, i) => {
   if (out) manifest.calls.push(out);
 });
 
+for (const f of list(path.join(SRC, 'lines'))) {
+  const n = path.parse(f).name.toLowerCase();
+  const out = encode(path.join(SRC, 'lines', f), `line-${n}`, 'call');
+  if (out) manifest.lines[n] = out;
+}
+
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 const mb = bytes / 1024 / 1024;
-console.log(`Audio : musique ${manifest.music ? 'oui' : 'non'}, ambiance ${manifest.ambience ? 'oui' : 'non'}, ${Object.keys(manifest.sfx).length} effets, ${manifest.calls.length} cris ; ${mb.toFixed(2)} Mo`);
+console.log(`Audio : musique ${manifest.music ? 'oui' : 'non'}, ambiance ${manifest.ambience ? 'oui' : 'non'}, ${Object.keys(manifest.sfx).length} effets, ${manifest.calls.length} cris, ${Object.keys(manifest.lines).length} répliques ; ${mb.toFixed(2)} Mo`);
 if (mb > 1.5) console.warn('  Au-delà du budget audio (1,5 Mo, toutes versions comprises) : raccourcis ou baisse le débit.');

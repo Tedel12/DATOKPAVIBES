@@ -7,6 +7,7 @@ import { FpsMeter, guessQuality, lower, settingsFor, type Quality } from './core
 import { mulberry32, randomSeed } from './core/rng';
 import { loadSave, writeSave } from './core/save';
 import { loadGltf, loadModel, loadTexture, loadedBytes } from './assets/loader';
+import { loadBenin } from './world/build/benin';
 import { AnimationBank, createKoffi, prepareBase, type CharacterBase, type Sex } from './assets/characters';
 import { Crowd } from './entities/crowd';
 import { OFFER_PRICE } from './entities/vendeuse';
@@ -17,7 +18,7 @@ import { buildBedroom } from './world/build/bedroom';
 import { buildMintKit } from './world/build/mint';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
-import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED } from './game/state';
+import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED, PHONE_TIME } from './game/state';
 import { evening, formatClock, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
@@ -91,7 +92,7 @@ async function boot(): Promise<void> {
     ['f1', 'f'], ['f2', 'f'], ['f3', 'f'], ['f4', 'f'], ['f5', 'f'], ['f6', 'f'],
     ['m1', 'm'], ['m2', 'm'], ['m3', 'm'], ['m4', 'm'], ['m5', 'm'], ['m6', 'm'],
   ];
-  const [koffiGltf, policeGltf, animsGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, propsGltf, ...castGltf] = await Promise.all([
+  const [koffiGltf, policeGltf, animsGltf, kitGltf, steel, steelNormal, itemAtlas, plaster, propsGltf, benin, ...castGltf] = await Promise.all([
     loadModel('koffi'),
     loadModel('police'),
     loadModel('anims'),
@@ -101,6 +102,7 @@ async function boot(): Promise<void> {
     makeItemAtlas(),
     loadTexture('plaster-color', quality),
     loadGltf('props'),
+    loadBenin(quality),
     ...CAST.map(([id]) => loadModel(`${id}_lod`)),
     ...CAST.map(([id]) => loadModel(`${id}_far`)),
   ]);
@@ -153,6 +155,7 @@ async function boot(): Promise<void> {
     traffic: () => obstacles.traffic,
     owned: () => save.owned,
     toast: (t, k) => hud.toast(t, k),
+    voice: (k) => audio.line(k),
     showWay: () => {
       wayShown = 12;
       guideTimer = 0;
@@ -232,9 +235,9 @@ async function boot(): Promise<void> {
     phone.hide();
     dialog.hide();
     market = generateMarket(seed);
-    view = buildMarket(market, kit, { steel, steelNormal }, q, mintKit);
+    view = buildMarket(market, kit, { steel, steelNormal }, q, mintKit, benin);
     scene.add(view.group);
-    city = buildCity(market, kit, plaster, q);
+    city = buildCity(market, kit, benin, q);
     scene.add(city.group);
     exits = await buildExits(market);
     scene.add(exits.group);
@@ -476,6 +479,7 @@ async function boot(): Promise<void> {
     obstacles.vendeuses.dismiss();
     hud.showHold(false);
     hud.toast('Non merci !', 'small');
+    audio.line('nonmerci');
   };
   hud.noThanksBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -658,6 +662,7 @@ async function boot(): Promise<void> {
     Object.assign(window, {
       __dd: {
         game: () => game,
+        scene: () => scene,
         player: () => player,
         market: () => market,
         doorPoint,
@@ -874,7 +879,7 @@ async function boot(): Promise<void> {
         hud.showDelivery(live && game.atDoor, live && far && !game.riding && game.handing <= 0 && baseVehicle !== 'moto');
       }
       hud.setObjective(objective());
-      if (game.offer) phone.update(game.offerLeft / 10);
+      if (game.offer) phone.update(game.offerLeft / PHONE_TIME);
       hud.setCash(game.cash);
       lights.follow(pos, player.heading);
       audio.tempo = isRush(game.t) ? 124 : 112;

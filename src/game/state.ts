@@ -19,7 +19,7 @@ export const PICK_TIME = 0.6;
 /** Argent de poche de Koffi en début de soirée (F CFA). */
 export const START_CASH = 15000;
 /** Durée d'une offre au téléphone avant qu'elle n'expire (s). */
-export const PHONE_TIME = 10;
+export const PHONE_TIME = 18;
 /** Part du prix remboursée par les vendeuses si la commande est perdue. */
 export const RESALE = 0.7;
 export const PICK_RADIUS = 1.05;
@@ -314,7 +314,7 @@ export class Game {
     }
     this.phase = 'collect';
     this.wasReady = false;
-    this.spawnIn = 1.5;
+    this.spawnIn = 5;
     this.events.emit('tourDone', { ...this.tourStats });
   }
 
@@ -413,7 +413,8 @@ export class Game {
     this.events.emit('phoneEnd', { order: o, accepted: true });
     this.orders.push(o);
     if (this.tracked === null || !this.orders.some((x) => x.id === this.tracked)) this.tracked = o.id;
-    this.spawnIn = 2.5;
+    // Les appels s'espacent : Koffi a le temps de souffler entre deux clientes.
+    this.spawnIn = 7 + this.rng.next() * 5;
     this.wasReady = false;
     this.events.emit('order', o);
   }
@@ -423,7 +424,7 @@ export class Game {
     const o = this.offer;
     if (!o) return;
     this.offer = null;
-    this.spawnIn = 3;
+    this.spawnIn = 10 + this.rng.next() * 6;
     this.events.emit('phoneEnd', { order: o, accepted: false });
   }
 

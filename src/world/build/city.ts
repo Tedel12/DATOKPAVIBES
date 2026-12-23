@@ -8,12 +8,12 @@ import type { Market } from '../generator';
 import { CELL, Cell, DIRS, GRID, cellCenter, idx, inside } from '../grid';
 import type { Piece } from '../kit';
 import { haloMesh, radialTexture } from './decor';
-import { weatherPlaster } from '../pagne-textures';
+import { addGroundDetail, type BeninTextures } from './benin';
+import { buildHouses } from './houses';
 
 const VISIBLE = 85;
-const CITY_TYPES = ['building-a', 'building-b', 'building-c', 'building-d', 'building-e', 'building-f', 'building-g', 'building-h', 'building-i', 'building-j'];
 const TALL_TYPES = ['building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c'];
-const TINTS = ['#f2d6a2', '#f4b8a8', '#a9d1ec', '#b8e2d2', '#f6ecd8', '#e8c3df', '#f8dc96', '#d9dde3'];
+const TINTS = ['#f2d6a2', '#f4b8a8', '#a9d1ec', '#b8e2d2', '#f6ecd8', '#d9dde3'];
 const DOOR_COLORS = ['#1c7ed6', '#2f9e44', '#c92a2a', '#7048e8', '#e8590c', '#0ca678'];
 
 /** Uniforme partagé : fenêtres allumées selon la nuit. */
@@ -68,71 +68,6 @@ export function patchWindows(mat: THREE.Material): void {
   m.needsUpdate = true;
 }
 
-function canvasTex(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d')!, size);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function grain(ctx: CanvasRenderingContext2D, s: number, amount: number, seed: number): void {
-  const r = mulberry32(seed);
-  const img = ctx.getImageData(0, 0, s, s);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r.next() - 0.5) * amount;
-    img.data[i] += n;
-    img.data[i + 1] += n;
-    img.data[i + 2] += n;
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-/** Asphalte usé : gris sombre granuleux, taches et fissures. */
-function asphalt(): THREE.CanvasTexture {
-  return canvasTex(512, (ctx, s) => {
-    const r = mulberry32(8);
-    ctx.fillStyle = '#4a4a50';
-    ctx.fillRect(0, 0, s, s);
-    for (let k = 0; k < 220; k++) {
-      ctx.fillStyle = r.pick(['rgba(30,30,34,0.25)', 'rgba(110,105,100,0.18)', 'rgba(90,70,55,0.15)']);
-      ctx.beginPath();
-      ctx.ellipse(r.next() * s, r.next() * s, 6 + r.next() * 40, 4 + r.next() * 30, r.next() * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(20,20,22,0.5)';
-    for (let k = 0; k < 10; k++) {
-      ctx.beginPath();
-      let x = r.next() * s;
-      let y = r.next() * s;
-      ctx.moveTo(x, y);
-      for (let q = 0; q < 6; q++) ctx.lineTo((x += (r.next() - 0.5) * 50), (y += (r.next() - 0.5) * 50));
-      ctx.stroke();
-    }
-    grain(ctx, s, 30, 3);
-  });
-}
-
-/** Pavés autobloquants gris et ocre du trottoir. */
-function pavers(): THREE.CanvasTexture {
-  return canvasTex(256, (ctx, s) => {
-    const r = mulberry32(4);
-    ctx.fillStyle = '#8f8a83';
-    ctx.fillRect(0, 0, s, s);
-    const b = s / 8;
-    for (let y = 0; y < 8; y++)
-      for (let x = 0; x < 8; x++) {
-        ctx.fillStyle = r.pick(['#b9b2a7', '#c4bcae', '#ad9f8c', '#bfae94']);
-        const off = y % 2 ? b / 2 : 0;
-        ctx.fillRect(((x * b + off) % s) + 2, y * b + 2, b - 4, b - 4);
-      }
-    grain(ctx, s, 22, 5);
-  });
-}
-
 function paint(g: THREE.BufferGeometry, c: THREE.ColorRepresentation): THREE.BufferGeometry {
   const geo = g.index ? g.toNonIndexed() : g;
   const col = new THREE.Color(c);
@@ -171,7 +106,7 @@ export interface CityView {
   dispose(): void;
 }
 
-export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Texture, q: QualitySettings): CityView {
+export function buildCity(m: Market, kit: Map<string, Piece>, benin: BeninTextures, q: QualitySettings): CityView {
   const rng = mulberry32(m.seed ^ 0xc17);
   const group = new THREE.Group();
   const own: { dispose(): void }[] = [];
@@ -184,19 +119,19 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
     for (let x = 0; x < GRID; x++) {
       const c = m.cells[idx(x, y)];
       if (c === Cell.Road) cellQuad(x, y, 0.0, 6, roads);
-      else if (c === Cell.Sidewalk) cellQuad(x, y, 0.0, 4, walks);
+      else if (c === Cell.Sidewalk) cellQuad(x, y, 0.0, 2.6, walks);
     }
-  const asph = asphalt();
-  const pav = pavers();
-  const roadMat = new THREE.MeshStandardMaterial({ map: asph, roughness: 0.92 });
-  const walkMat = new THREE.MeshStandardMaterial({ map: pav, roughness: 0.9 });
+  // Goudron et pavés autobloquants photographiés (Poly Haven, CC0, préparés par Benin3D).
+  const roadMat = new THREE.MeshStandardMaterial({ color: '#5d5d62', roughness: 0.92 });
+  addGroundDetail(roadMat, benin.bitume, 4, 1.3);
+  const walkMat = new THREE.MeshStandardMaterial({ map: benin.trottoir, color: '#e6dccd', roughness: 0.9 });
   const roadMesh = groundMesh(roads, roadMat);
   const walkMesh = groundMesh(walks, walkMat);
   group.add(roadMesh, walkMesh);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(GRID * CELL + 120, GRID * CELL + 120).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#6f6258' }));
   under.position.y = -0.04;
   group.add(under);
-  own.push(asph, pav, roadMat, walkMat, roadMesh.geometry, walkMesh.geometry, under.geometry, under.material as THREE.Material);
+  own.push(roadMat, walkMat, roadMesh.geometry, walkMesh.geometry, under.geometry, under.material as THREE.Material);
 
   // ---------- Bordures de trottoir (peintes noir et blanc), marquages, passages piétons ----------
   const curbs: THREE.BufferGeometry[] = [];
@@ -271,8 +206,14 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
     tint: THREE.Color;
   }
   const byType = new Map<string, Slot[]>();
+  const streetHouses: Market['buildings'] = [];
   for (const b of m.buildings) {
-    const type = b.tall && b.size === 3 ? rng.pick(TALL_TYPES) : rng.pick(CITY_TYPES);
+    // Quelques tours modernes (Kenney) ; tout le reste : maisons de Cotonou (houses.ts).
+    if (!(b.tall && b.size === 3 && rng.chance(0.3))) {
+      streetHouses.push(b);
+      continue;
+    }
+    const type = rng.pick(TALL_TYPES);
     const piece = kit.get(type);
     if (!piece) continue;
     piece.geometry.computeBoundingBox();
@@ -300,19 +241,10 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
     buildingMeshes.push({ im, list });
   }
 
-  // Petits bâtiments de remplissage en crépi (cœur des pâtés de maisons).
-  const fillGeo = new THREE.BoxGeometry(CELL, 1, CELL).translate(0, 0.5, 0);
-  const worn = weatherPlaster(plaster, q.textureSize);
-  const fillMat = new THREE.MeshStandardMaterial({ map: worn, roughness: 0.95 });
-  const fill = new THREE.InstancedMesh(fillGeo, fillMat, Math.max(1, m.fillers.length));
-  m.fillers.forEach((c, k) => {
-    const h = 3 + rng.next() * 5;
-    fill.setMatrixAt(k, tmp.compose(pos.set(cellCenter(c % GRID), 0, cellCenter(Math.floor(c / GRID))), quat.identity(), scl.set(1, h, 1)));
-    fill.setColorAt(k, new THREE.Color(rng.pick(TINTS)));
-  });
-  fill.count = m.fillers.length;
-  group.add(fill);
-  own.push(fillGeo, fillMat, worn);
+  // Maisons de rue et de remplissage : murs peints, façades de Cotonou, toits (houses.ts).
+  const houses = buildHouses(streetHouses, m.fillers, m.seed, benin, windowNight);
+  group.add(houses.group);
+  own.push(houses);
 
   // ---------- Portes des clientes ----------
   const doorParts: THREE.BufferGeometry[] = [];
@@ -421,7 +353,6 @@ export function buildCity(m: Market, kit: Map<string, Piece>, plaster: THREE.Tex
     dispose() {
       for (const d of own) d.dispose();
       for (const { im } of buildingMeshes) im.dispose();
-      fill.dispose();
       lamps.dispose();
       pools.dispose();
     },

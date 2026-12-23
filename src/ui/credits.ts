@@ -15,6 +15,8 @@ export const CREDITS: Credit[] = [
   { what: '« Stone Atelier, Two-Storey Shop with Terrace »', who: 'uliana (sketchfab.com/uliana-)', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/stone-atelier-two-storey-shop-with-terrace-1c17febb34cd4953baf8580a0f842b45' },
   { what: 'City Kit Commercial, Roads, Suburban', who: 'Kenney (kenney.nl)', license: 'CC0 1.0', url: 'https://kenney.nl' },
   { what: 'Tôle ondulée, crépi', who: 'ambientCG (ambientcg.com)', license: 'CC0 1.0', url: 'https://ambientcg.com' },
+  { what: 'Façades de Cotonou, tôle rouillée, dalle, voix des vendeuses', who: 'Murielle K. Pinso, projet Benin3D (reprise autorisée par l’autrice)', license: 'Avec accord', url: 'https://github.com/MuriellekPINSO/Benin3D' },
+  { what: 'Sable, goudron, enduit, pavés (scans)', who: 'Poly Haven (polyhaven.com), préparés par Benin3D', license: 'CC0 1.0', url: 'https://polyhaven.com' },
 ];
 
 /** Texte de la licence MIT de Microsoft Rocketbox, à reproduire avec le logiciel. */

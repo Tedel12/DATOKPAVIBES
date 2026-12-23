@@ -21,6 +21,20 @@ Avatars Rocketbox utilisés : Sports_Male_03 (Koffi), Male_Adult_04, 12, 17, 18,
 | `kenney_city-kit-commercial_2.1/`, `kenney_city-kit-roads/`, `kenney_city-kit-suburban_20/` | https://kenney.nl | Kenney | CC0 1.0 |
 | `CorrugatedSteel009_1K-JPG/`, `Plaster003_1K-JPG/` | https://ambientcg.com | ambientCG | CC0 1.0 |
 
+## Benin3D (`benin3d/`)
+
+Source : https://github.com/MuriellekPINSO/Benin3D (Murielle K. Pinso). Le dépôt n'a pas de fichier de licence : **reprise autorisée par l'autrice** (accord transmis par l'utilisateur le 2026-12-23). Préparés par `scripts/benin3d.mjs` (textures, `public/assets/benin/`) et `scripts/build-audio.mjs` (voix copiées dans `audio/calls/` et `audio/lines/`).
+
+| Fichier | Contenu | Origine indiquée par Benin3D |
+| --- | --- | --- |
+| `textures/ia/facades.webp` | Atlas 8 × 3 de façades (rez-de-chaussée, étages) détourées | Images générées par l'autrice (Higgsfield / Seedream) |
+| `textures/ia/tole.jpg`, `dalle.jpg`, `portail.jpg` (+ enduit, sol, tuiles non utilisés) | Détails gris moyen | Idem |
+| `textures/ph/sol.jpg`, `bitume.jpg`, `enduit.jpg`, `trottoir.jpg` (+ reliefs `-n`) | Scans playground_sand, asphalt_02, white_stucco_02, pavés | Poly Haven, CC0 1.0 |
+| `textures/dantokpa-facade.jpg` | Façade du marché Dantokpa (non utilisée pour l'instant) | « Marché Dantokpa (vue arrière) », jbdodane, Wikimedia Commons, **CC BY 2.0** (attribution obligatoire si utilisée) |
+| `audio/voix/01.m4a` à `21.m4a` | Phrases de vendeuses (voix de l'autrice) ; 01-05, 03, 10-12, 14, 19-21 utilisées | Enregistrées par l'autrice |
+
+Exclus volontairement : musiques du dépôt (`agolo.mp3`, œuvre protégée ; `radio.mp3`, origine inconnue), logos de marques réelles, données Google.
+
 Aucun fichier Meshy n'est présent pour l'instant (pas de dossier `assets-src/props/`). Le déposer avec, pour chaque modèle, son lien et sa licence (CC0 ou CC BY 4.0) : il sera ajouté ici et dans les Crédits.
 
 ## Marchandises, ustensiles et mobilier (`mint/`)

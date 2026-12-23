@@ -4,6 +4,7 @@ import { mulberry32 } from '../core/rng';
 import type { Walker } from '../entities/crowd';
 import type { Traffic } from '../entities/traffic';
 import type { Game } from '../game/state';
+import type { VoiceLine } from '../audio/audio';
 import { HAGGLE, TALK_RADIUS, TREATS, haggle, passerGift, pickLine, round50, type Treat } from '../game/talk';
 import { ITEM_BY_ID } from '../world/catalog';
 import type { Market } from '../world/generator';
@@ -24,7 +25,18 @@ export interface ConversationDeps {
   toast: (text: string, kind?: 'small' | 'bad') => void;
   /** Le policier montre le chemin : guide affiché quelques secondes même s'il est coupé. */
   showWay: () => void;
+  /** Réplique enregistrée de la vendeuse ; false si elle n'existe pas (le texte reste alors celui du jeu). */
+  voice?: (key: VoiceLine) => boolean;
 }
+
+/** Textes des répliques enregistrées (voix de Benin3D, assets-src/LICENCES.md). */
+const VOICED: Partial<Record<VoiceLine, string>> = {
+  regarde: 'Regarde bien, prends ton temps !',
+  pascher: "Venez acheter, c'est pas cher !",
+  rabais: "Bon, pour toi j'enlève un peu.",
+  aurevoir: 'Une autre fois alors ! Bonne route !',
+  payer: "Il faut payer d'abord, hein !",
+};
 
 const FAREWELL = ['Au revoir !', 'À plus tard !', 'Merci, bonne soirée !'];
 
@@ -88,9 +100,18 @@ export class Conversations {
     const t = this.target;
     if (!t || this.dialog.visible) return;
     this.at = { x: px, z: pz };
-    if (t.kind === 'vendeuse') this.vendor(t.stall, pickLine(this.rng, 'vendeuse'));
+    if (t.kind === 'vendeuse') {
+      // Une fois sur deux, l'accueil est une phrase enregistrée.
+      const voiced = this.rng.chance(0.5) ? this.say(this.rng.pick(['regarde', 'pascher'] as const)) : undefined;
+      this.vendor(t.stall, voiced ?? pickLine(this.rng, 'vendeuse'));
+    }
     else if (t.kind === 'policier') this.police();
     else this.passer(t.walker);
+  }
+
+  /** Dit la réplique enregistrée si elle existe ; renvoie son texte (ou undefined). */
+  private say(key: VoiceLine): string | undefined {
+    return this.d.voice?.(key) ? VOICED[key] : undefined;
   }
 
   private close(text?: string): void {
@@ -133,7 +154,7 @@ export class Conversations {
         onPick: () => this.treat(treat),
       });
     }
-    choices.push({ label: 'Au revoir', icon: 'talk', onPick: () => this.close(this.rng.pick(FAREWELL)) });
+    choices.push({ label: 'Au revoir', icon: 'talk', onPick: () => this.close(this.say('aurevoir') ?? this.rng.pick(FAREWELL)) });
     this.dialog.show('Vendeuse', 'vendeuse', line, choices);
   }
 
@@ -146,12 +167,13 @@ export class Conversations {
       onPick: () => {
         const r = haggle(this.rng, price, i);
         if (r.ok) {
-          this.buy(stall, item, r.price, `D'accord, ${r.price.toLocaleString('fr-FR')} F. C'est parce que c'est toi !`);
+          const v = this.say('rabais');
+          this.buy(stall, item, r.price, v ? `${v} ${r.price.toLocaleString('fr-FR')} F.` : `D'accord, ${r.price.toLocaleString('fr-FR')} F. C'est parce que c'est toi !`);
         } else {
           this.d.game().grudge.add(stall);
           this.dialog.show('Vendeuse', 'vendeuse', `Ah non ! Tu veux me ruiner ? Maintenant c'est ${r.price.toLocaleString('fr-FR')} F.`, [
             { label: `Payer ${r.price.toLocaleString('fr-FR')} F`, icon: 'coin', onPick: () => this.buy(stall, item, r.price) },
-            { label: 'Tant pis', icon: 'talk', onPick: () => this.close('Elle boude…') },
+            { label: 'Tant pis', icon: 'talk', onPick: () => this.close(this.say('aurevoir') ?? 'Elle boude…') },
           ]);
         }
       },
@@ -164,6 +186,7 @@ export class Conversations {
     const g = this.d.game();
     const why = g.whyCantBuy(item, price);
     if (why || !g.buyAt(stall, item, price)) {
+      if (g.cash < price) this.say('payer');
       this.d.toast(why ?? 'Achat impossible', 'bad');
       return this.close();
     }

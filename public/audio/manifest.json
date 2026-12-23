@@ -5,5 +5,21 @@
   "music": null,
   "ambience": null,
   "sfx": {},
-  "calls": []
+  "calls": [
+    "call-01.m4a",
+    "call-02.m4a",
+    "call-03.m4a",
+    "call-04.m4a",
+    "call-05.m4a",
+    "call-06.m4a"
+  ],
+  "lines": {
+    "aurevoir": "line-aurevoir.m4a",
+    "momo": "line-momo.m4a",
+    "nonmerci": "line-nonmerci.m4a",
+    "pascher": "line-pascher.m4a",
+    "payer": "line-payer.m4a",
+    "rabais": "line-rabais.m4a",
+    "regarde": "line-regarde.m4a"
+  }
 }

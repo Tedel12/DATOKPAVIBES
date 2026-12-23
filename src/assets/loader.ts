@@ -39,6 +39,17 @@ export async function loadTexture(name: string, quality: Quality, srgb = true): 
   return t;
 }
 
+/** Textures photo de Benin3D (scripts/benin3d.mjs) : public/assets/benin/, plus petites en basse qualité. */
+export async function loadBeninTexture(name: string, quality: Quality, srgb = false): Promise<THREE.Texture> {
+  const dir = quality === 'low' ? 'benin/low/' : 'benin/';
+  const t = await texLoader.loadAsync(`${base}assets/${dir}${name}.webp`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  // Les « détails » sont des valeurs autour du gris moyen, pas des couleurs : pas de conversion sRGB.
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = quality === 'low' ? 2 : 8;
+  return t;
+}
+
 /** Poids total téléchargé (octets) d'après les entrées de performance du navigateur. */
 export function loadedBytes(): number {
   let total = 0;

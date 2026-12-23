@@ -57,7 +57,9 @@ export class Post {
     }
     if (this.composer) return;
     const size = this.renderer.getSize(new THREE.Vector2());
-    const c = new EffectComposer(this.renderer);
+    // Cible avec stencil : le contour de Koffi s'en sert (characters.ts).
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, stencilBuffer: true });
+    const c = new EffectComposer(this.renderer, target);
     c.addPass(new RenderPass(this.scene, this.camera));
     // Bloom à demi-résolution : seuls les éléments très lumineux (ampoules, phares, fenêtres) brillent.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.38, 0.45, 0.92);

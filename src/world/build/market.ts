@@ -1,5 +1,6 @@
 // Assemblage 3D du marché à partir de la grille et du kit. Lit l'état, ne le modifie pas.
 import * as THREE from 'three';
+import { addGroundDetail, type BeninTextures } from './benin';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/rng';
 import type { QualitySettings } from '../../core/quality';
@@ -84,7 +85,7 @@ function jitterUv(mesh: THREE.InstancedMesh, rng: { next(): number }): void {
   mat.customProgramCacheKey = () => 'jitterUv';
 }
 
-export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings, mint?: MintKit): MarketView {
+export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings, mint?: MintKit, benin?: BeninTextures): MarketView {
   const rng = mulberry32(m.seed ^ 0xbeef);
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
@@ -101,6 +102,8 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
     own(new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95 })),
   );
   ground.receiveShadow = shadows;
+  // Sable piétiné photographié (Poly Haven, CC0) par-dessus le plan des allées.
+  if (benin) addGroundDetail(ground.material as THREE.Material, benin.sable, 2.1, 1.1);
   group.add(ground);
 
   // ---------- Étals ----------
