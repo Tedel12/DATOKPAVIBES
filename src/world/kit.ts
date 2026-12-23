@@ -228,19 +228,6 @@ function vary(r: { next(): number }, color: THREE.ColorRepresentation, amount = 
   return c.setHSL(hsl.h + (r.next() - 0.5) * amount * 0.4, Math.min(1, hsl.s * (1 + (r.next() - 0.5) * amount)), Math.min(1, hsl.l * (1 + (r.next() - 0.5) * amount * 2)));
 }
 
-/** Pyramide de fruits ronds (tomates, oranges, oignons) : rangées serrées qui se resserrent en montant. */
-function fruitPile(r: { next(): number }, cx: number, cy: number, cz: number, rad: number, rows: number, color: string, parts: THREE.BufferGeometry[]): void {
-  for (let lv = 0; lv < rows; lv++) {
-    const n = rows - lv;
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++) {
-        const f = new THREE.IcosahedronGeometry(rad * (0.9 + r.next() * 0.2), 0);
-        f.scale(1, 0.85, 1);
-        f.translate(cx + (i - (n - 1) / 2) * rad * 1.9, cy + rad * 0.85 + lv * rad * 1.45, cz + (j - (n - 1) / 2) * rad * 1.9);
-        parts.push(paint(f, vary(r, color)));
-      }
-  }
-}
 
 /** Bassine émaillée (ouverte) avec son contenu en dôme. */
 function basin(r: { next(): number }, x: number, y: number, z: number, rad: number, rim: string, content: string | null, parts: THREE.BufferGeometry[]): void {
@@ -279,30 +266,7 @@ export function richGoodsGeometry(zone: ZoneId | 'reserve', variant: number): TH
   const vivid = ['#f08c00', '#7048e8', '#e03131', '#2f9e44', '#fcc419', '#1c7ed6', '#d6336c', '#0ca678', '#5f3dc4', '#e8590c'];
   switch (zone) {
     case 'vivres': {
-      // Tomates, oignons, piments, oranges en pyramides sur des plateaux.
-      const piles = variant % 2 ? ['#d9302c', '#c86a3a', '#f08c00', '#d9302c'] : ['#e03131', '#f59f00', '#c92a2a', '#a0522d'];
-      piles.forEach((col, i) => {
-        const x = -0.66 + i * 0.44;
-        parts.push(paint(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 10).translate(x, T + 0.01, 0.55), '#c9a36b'));
-        fruitPile(r, x, T + 0.02, 0.55, 0.07, i % 2 ? 2 : 3, col, parts);
-      });
-      // Arrière de la table : bassines de gari et de haricots.
-      basin(r, -0.45, T, 0.05, 0.22, '#e9ecef', '#efe3c2', parts);
-      basin(r, 0.1, T, 0.05, 0.22, '#1c7ed6', '#7a3e1d', parts);
-      basin(r, 0.6, T, 0.05, 0.2, '#e03131', '#f4d35e', parts);
-      // Ignames au sol devant, en tas.
-      for (let k = 0; k < 6; k++) {
-        const y = new THREE.CapsuleGeometry(0.06 + r.next() * 0.02, 0.32, 1, 5);
-        y.rotateZ(Math.PI / 2 + (r.next() - 0.5) * 0.5).rotateY((r.next() - 0.5) * 0.6);
-        y.translate(0.35 + (k % 3) * 0.17, 0.07 + Math.floor(k / 3) * 0.1, 1.02 + (r.next() - 0.5) * 0.06);
-        parts.push(paint(y, vary(r, '#7b5233')));
-      }
-      // Régime de plantains.
-      for (let k = 0; k < 6; k++) {
-        const p = new THREE.CapsuleGeometry(0.035, 0.24, 1, 4);
-        p.rotateZ(1.1 + k * 0.08).translate(-0.62 + k * 0.05, T + 0.08 + (k % 2) * 0.04, 0.82);
-        parts.push(paint(p, vary(r, k % 3 ? '#7cb342' : '#c0ca33')));
-      }
+      // Fruits, légumes et tubercules : modèles Mint (build/mint.ts). Ici, les sacs de gari et de haricots.
       sack(r, -0.55, 1.08, '#f1ead8', parts);
       sack(r, -0.05, 1.12, '#f4d35e', parts);
       break;
@@ -310,9 +274,10 @@ export function richGoodsGeometry(zone: ZoneId | 'reserve', variant: number): TH
     case 'epices': {
       // Six bols coniques de poudres en deux rangées.
       const cols = ['#e03131', '#e8b84a', '#c2410c', '#6b8e23', '#8b4513', '#f2c94c'];
-      cols.forEach((c, i) => {
+      // Rangée du fond seulement : l'avant de la table reçoit les tas de piments Mint.
+      cols.slice(0, 3).forEach((c, i) => {
         const x = -0.6 + (i % 3) * 0.6;
-        const z = i < 3 ? 0.6 : 0.18;
+        const z = 0.18;
         const b = new THREE.CylinderGeometry(0.22, 0.17, 0.12, 10, 1, true);
         b.translate(x, T + 0.06, z);
         parts.push(paint(b, r.next() < 0.5 ? '#d9480f' : '#868e96'));
@@ -320,12 +285,6 @@ export function richGoodsGeometry(zone: ZoneId | 'reserve', variant: number): TH
         cone.translate(x, T + 0.2, z);
         parts.push(paint(cone, vary(r, c, 0.05)));
       });
-      // Piments séchés en tas.
-      for (let k = 0; k < 10; k++) {
-        const p = new THREE.CapsuleGeometry(0.018, 0.07, 1, 4);
-        p.rotateZ(r.next() * 3).rotateY(r.next() * 3).translate(0.62 + (r.next() - 0.5) * 0.2, T + 0.03 + r.next() * 0.04, 0.85);
-        parts.push(paint(p, vary(r, '#b3261e')));
-      }
       // Sachets suspendus à la poutre avant (bouillon, piment moulu, poivre).
       for (let k = 0; k < 9; k++) {
         const s = box(0.09, 0.14, 0.02, -0.8 + k * 0.2, 2.05 - (k % 2) * 0.06, 0.94);
@@ -376,23 +335,7 @@ export function richGoodsGeometry(zone: ZoneId | 'reserve', variant: number): TH
         const col = r.pick(enamel);
         for (let k = 0; k < 4; k++) basin(r, -0.62 + s * 0.62, k * 0.07, 1.08, 0.27 - k * 0.005, col, null, parts);
       }
-      // Marmites en alu empilées, seaux, bouilloires sur la table.
-      for (let k = 0; k < 4; k++) {
-        const p = new THREE.CylinderGeometry(0.17 - k * 0.025, 0.15 - k * 0.025, 0.14, 12);
-        p.translate(-0.55, T + 0.07 + k * 0.14, 0.45);
-        parts.push(paint(p, k % 2 ? '#adb5bd' : '#ced4da'));
-      }
-      for (let k = 0; k < 3; k++) {
-        const b = new THREE.CylinderGeometry(0.13, 0.1, 0.26, 10);
-        b.translate(-0.1 + k * 0.28, T + 0.13, 0.62);
-        parts.push(paint(b, r.pick(['#343a40', '#f59f00', '#1c7ed6', '#e03131'])));
-      }
-      for (let k = 0; k < 2; k++) {
-        const kt = new THREE.SphereGeometry(0.11, 10, 6);
-        kt.scale(1, 0.85, 1).translate(0.15 + k * 0.4, T + 0.1, 0.2);
-        parts.push(paint(kt, '#dee2e6'));
-        parts.push(paint(new THREE.CylinderGeometry(0.015, 0.025, 0.14, 5).rotateZ(-0.9).translate(0.27 + k * 0.4, T + 0.15, 0.2), '#dee2e6'));
-      }
+      // Marmites, bouilloire, poêle, seau : modèles Mint (build/mint.ts).
       // Casseroles, louches et passoires suspendues à la poutre avant.
       for (let k = 0; k < 6; k++) {
         const p = new THREE.CylinderGeometry(0.11, 0.1, 0.08, 10);

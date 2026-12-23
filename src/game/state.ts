@@ -70,6 +70,8 @@ export type GameEvents = {
 
 /** Durée de la remise de la commande à la cliente (s). */
 export const HAND_TIME = 1.6;
+/** Marge des trajets de livraison en ville (équilibrage : joueur à 70 % du robot ≈ 35 % de marge). */
+export const LEG_SLACK = 1.3;
 /** Location d'une moto pour la tournée (F). */
 export const MOTO_PRICE = 500;
 /** Vitesse en moto par rapport à la marche. */
@@ -294,7 +296,8 @@ export class Game {
     const o = this.orders[0];
     if (!o) return;
     const len = this.dc.from(this.cellOf(px, pz))[doorCell(this.market, o.door)];
-    o.limit = o.left = Math.round(orderTimeLimit(isFinite(len) ? len : 80, this.opts.speed, evening(this.t)));
+    // En ville, il faut lire la carte, traverser, éviter les voitures : marge de 30 % et 6 s de plus qu'au marché.
+    o.limit = o.left = Math.round(orderTimeLimit(isFinite(len) ? len : 80, this.opts.speed, evening(this.t)) * LEG_SLACK + 6);
     this.events.emit('leg', o);
   }
 

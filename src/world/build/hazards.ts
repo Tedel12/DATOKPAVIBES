@@ -47,6 +47,26 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
     }
   }
   const pudMat = new THREE.MeshStandardMaterial({ color: '#2f3036', roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.88 });
+  // Reflet simple la nuit : le rayon réfléchi touche un « plafond » d'ampoules à 3 m (motif périodique),
+  // plus un léger bleu nuit. Aucune vraie lumière.
+  const uPudNight = { value: 0 };
+  pudMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPudNight = uPudNight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPudW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPudW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPudW;\nuniform float uPudNight;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  vec3 pudRd = reflect(normalize(vPudW - cameraPosition), vec3(0.0, 1.0, 0.0));
+  vec2 pudSp = vPudW.xz + pudRd.xz / max(pudRd.y, 0.08) * 3.0;
+  float pudB = pow(max(0.0, sin(pudSp.x * 1.57) * sin(pudSp.y * 1.57)), 10.0);
+  float pudRip = 0.85 + 0.15 * sin(vPudW.x * 9.0 + vPudW.z * 7.0);
+  totalEmissiveRadiance += uPudNight * (vec3(1.0, 0.72, 0.38) * pudB * 1.8 * pudRip + vec3(0.05, 0.07, 0.14));`,
+      );
+  };
   const puddles = new THREE.InstancedMesh(pudGeo, pudMat, Math.max(1, o.puddles.length));
   const m4 = new THREE.Matrix4();
   o.puddles.forEach((p, i) => puddles.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, 0.025, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i), new THREE.Vector3(p.r, 1, p.r * (0.8 + (i % 3) * 0.15)))));
@@ -127,6 +147,7 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
     group,
     update(dt, k, night) {
       t += dt;
+      uPudNight.value = night;
       glowMat.opacity = 0.25 + night * 0.75;
       beamMat.opacity = night * 0.8;
       // Zems et alertes.

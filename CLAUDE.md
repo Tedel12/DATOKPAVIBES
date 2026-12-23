@@ -29,10 +29,10 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
 
 ## Provisoires à remplacer
 - Textures WebP au lieu de KTX2 (installer KTX-Software, `toktx`).
-- Étals, marchandises (props Mint pas encore posés sur les étals), cartons/bassines/sacs, poteaux, voitures, vélo, moto, faits en code.
+- Étals, marchandises lointaines, cartons/bassines/sacs, poteaux, voitures, vélo, moto, faits en code.
 - Textures Canvas : terre battue, bois usé, bâches, rouille, crépi abîmé, asphalte, pavés (pas de textures CC0 équivalentes dans assets-src).
 - Motifs de pagne dessinés dans le shader (pas de vraies textures de tissu).
-- Audio procédural (Web Audio) : musique, ambiance et effets à remplacer par de vrais sons libres.
+- Audio : sons de synthèse tant que `assets-src/audio/` est vide. Chaîne prête : `npm run audio` (music.*, ambience.*, sfx/<nom>.*, calls/*.* → public/audio/ + manifest.json ; Opus/WebM + MP3 si ffmpeg, sinon .mp3 copiés). Le jeu remplace chaque son de synthèse par le vrai dès qu'il existe.
 - Budgets (draw calls, triangles, FPS) non mesurés sur téléphone : lire le panneau debug (F).
 - Pas de LOD des étals/façades (seulement personnages et marchandises).
 
@@ -59,3 +59,5 @@ Premier chargement ≤ 8 Mo (léger ≤ 5) ; JS gzip ≤ 400 Ko ; .glb ≤ 2,5 M
   - Intro : Koffi se réveille dans sa chambre (pièce en code sous le sol, meubles Mint), le téléphone sonne, il accepte, se lève, sort ; fondu, il est devant sa maison (porte la plus proche de la 1re sortie, jamais livrée).
   - Choix : conversion FBX en JS pur (FBXLoader + GLTFExporter dans Node), FBX2glTF refusé. Pas d'animation de chute Rocketbox : réactions procédurales.
   - Points fragiles : orientation/échelle des props Mint (bornes recalées au chargement) ; animation « Standup » non vérifiée à l'œil (SwiftShader lent).
+- Finitions (2026-12-23) : props Mint sur les étals proches (vivres, épices, quincaillerie, chaises/tabourets des vendeuses) via un atlas 8×8 construit au chargement (`build/mint.ts`, 1 appel de dessin par zone et variante). Contour orange de Koffi quand il est caché (2e SkinnedMesh, test de profondeur inversé). Reflets d'ampoules dans les flaques la nuit (shader). Équilibrage : trajets de livraison ×1,3 + 6 s (`LEG_SLACK`) ; robot à 70 % de vitesse : 3 à 5 livraisons, marge 37-61 %. Crochets dev `__dd.skipIntro()`, `__dd.setTime(s)`.
+  - Non vérifié à l'image (serveur de dev arrêté) : props Mint, contour, flaques.

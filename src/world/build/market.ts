@@ -6,6 +6,7 @@ import type { QualitySettings } from '../../core/quality';
 import { ZONES, type ZoneId } from '../catalog';
 import { CELL, Cell, DIRS, GRID, MARKET, MHALF, MO, cellCenter, idx, toCell } from '../grid';
 import type { Market } from '../generator';
+import { mintDisplayGeometry, type MintKit } from './mint';
 import { clutterGeometries, goodsGeometry, richGoodsGeometry, stallFrameGeometry, stallRoofGeometry, type Piece } from '../kit';
 import { makeGroundTexture, makeSignAtlas, makeTarpTexture, makeWoodTexture, rustify, SIGN_TEXTS } from '../pagne-textures';
 
@@ -83,7 +84,7 @@ function jitterUv(mesh: THREE.InstancedMesh, rng: { next(): number }): void {
   mat.customProgramCacheKey = () => 'jitterUv';
 }
 
-export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings): MarketView {
+export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextures, q: QualitySettings, mint?: MintKit): MarketView {
   const rng = mulberry32(m.seed ^ 0xbeef);
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
@@ -168,7 +169,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
   // Les listes d'instances sont refaites quand Koffi change de case.
   const goodsMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const kinds: (ZoneId | 'reserve')[] = [...ZONES.map((z) => z.id), 'reserve'];
-  const goodsLod: { list: number[]; far: THREE.InstancedMesh; near: THREE.InstancedMesh[] }[] = [];
+  const goodsLod: { list: number[]; far: THREE.InstancedMesh; near: THREE.InstancedMesh[]; mint: (THREE.InstancedMesh | null)[] }[] = [];
   for (const kind of kinds) {
     const list = stalls.map((s, k) => [s, k] as const).filter(([s]) => (kind === 'reserve' ? s.face < 0 : s.face >= 0 && s.zone === kind)).map(([, k]) => k);
     if (!list.length) continue;
@@ -184,7 +185,18 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
       group.add(im);
       return im;
     });
-    goodsLod.push({ list, far, near });
+    // Présentoirs Mint (fruits, légumes, ustensiles), mêmes instances que la variante détaillée.
+    const mintIm = kind === 'reserve' || !mint ? [] : [0, 1].map((v) => {
+      const geo = mintDisplayGeometry(mint, kind, v);
+      if (!geo) return null;
+      const im = new THREE.InstancedMesh(own(geo), mint.material, list.length);
+      im.count = 0;
+      im.castShadow = shadows;
+      im.frustumCulled = false;
+      group.add(im);
+      return im;
+    });
+    goodsLod.push({ list, far, near, mint: mintIm });
   }
   const NEAR_GOODS = q.rich ? 16 : 10;
   let goodsCell = -1;
@@ -201,6 +213,7 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
         const d = Math.hypot(cellCenter(s.x) - x, cellCenter(s.y) - z);
         if (d < NEAR_GOODS) {
           const v = k % 2;
+          g.mint[v]?.setMatrixAt(nn[v], stallM(k));
           g.near[v].setMatrixAt(nn[v]++, stallM(k));
         } else g.far.setMatrixAt(nf++, stallM(k));
       }
@@ -209,6 +222,11 @@ export function buildMarket(m: Market, kit: Map<string, Piece>, tex: MarketTextu
       g.near.forEach((im, v) => {
         im.count = nn[v];
         im.instanceMatrix.needsUpdate = true;
+        const mi = g.mint[v];
+        if (mi) {
+          mi.count = nn[v];
+          mi.instanceMatrix.needsUpdate = true;
+        }
       });
     }
   };

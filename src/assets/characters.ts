@@ -513,9 +513,21 @@ function twoBone(root: THREE.Object3D, mid: THREE.Object3D, end: THREE.Object3D,
 }
 
 export function createKoffi(base: CharacterBase, bank: AnimationBank): KoffiView {
-  const { holder, model } = instantiate(base, KOFFI_LOOK);
+  const { holder, model, body } = instantiate(base, KOFFI_LOOK);
   holder.updateMatrixWorld(true);
   const H = holder.userData.height as number;
+
+  // Contour : Koffi redessiné en aplat orange là où un étal ou un mur le cache (test de profondeur inversé).
+  const ghostMat = new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  const ghost = new THREE.SkinnedMesh(body.geometry, ghostMat);
+  ghost.bind(body.skeleton, body.bindMatrix);
+  ghost.frustumCulled = false;
+  ghost.renderOrder = 10;
+  ghost.castShadow = ghost.receiveShadow = false;
+  body.parent?.add(ghost);
+  ghost.position.copy(body.position);
+  ghost.quaternion.copy(body.quaternion);
+  ghost.scale.copy(body.scale);
 
   // Casquette indigo (visière orange) par-dessus les tresses ; lunettes et bracelet achetés.
   const capMat = new THREE.MeshStandardMaterial({ color: '#3b2f8f', roughness: 0.7 });

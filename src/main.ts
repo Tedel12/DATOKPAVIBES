@@ -14,6 +14,7 @@ import { Obstacles } from './game/obstacles';
 import { ZemSystem } from './entities/zem';
 import { buildHazards, type HazardsView } from './world/build/hazards';
 import { buildBedroom } from './world/build/bedroom';
+import { buildMintKit } from './world/build/mint';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
 import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED } from './game/state';
@@ -113,6 +114,7 @@ async function boot(): Promise<void> {
   koffi.setCosmetics(save.owned);
   scene.add(koffi.object);
   // Chambre de Koffi : sous le sol, visible seulement pendant l'intro.
+  const mintKit = buildMintKit(propsGltf);
   const bedroom = buildBedroom(propsGltf, plaster);
   bedroom.group.position.set(0, -60, 0);
   scene.add(bedroom.group);
@@ -230,7 +232,7 @@ async function boot(): Promise<void> {
     phone.hide();
     dialog.hide();
     market = generateMarket(seed);
-    view = buildMarket(market, kit, { steel, steelNormal }, q);
+    view = buildMarket(market, kit, { steel, steelNormal }, q, mintKit);
     scene.add(view.group);
     city = buildCity(market, kit, plaster, q);
     scene.add(city.group);
@@ -652,7 +654,24 @@ async function boot(): Promise<void> {
   audio.setMusic(save.settings.music);
   title();
   // Accès de débogage en développement seulement (tests dans un navigateur automatisé).
-  if (import.meta.env.DEV) Object.assign(window, { __dd: { game: () => game, player: () => player, market: () => market, doorPoint } });
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      __dd: {
+        game: () => game,
+        player: () => player,
+        market: () => market,
+        doorPoint,
+        /** Saute l'intro (tests sans GPU, trop lents pour la jouer). */
+        skipIntro: () => {
+          intro = 'walk';
+          introT = 99;
+        },
+        /** Avance l'horloge du jeu (secondes réelles de partie). */
+        setTime: (t: number) => {
+          game.t = t;
+        },
+      },
+    });
 
 
   // Bulle de la vendeuse insistante la plus proche (ou de celle qui retient Koffi).
@@ -681,6 +700,7 @@ async function boot(): Promise<void> {
 
   let vendorTimer = 0;
   let vendorDist = 99;
+  let vendorPan = 0;
   const nearestVendor = (): number => {
     vendorTimer -= 1 / 60;
     if (vendorTimer > 0) return vendorDist;
@@ -688,8 +708,14 @@ async function boot(): Promise<void> {
     vendorDist = 99;
     for (const s of market.stalls) {
       if (s.face < 0) continue;
-      const d = Math.hypot(cellCenter(s.x) - player.x, cellCenter(s.y) - player.z);
-      if (d < vendorDist) vendorDist = d;
+      const dx = cellCenter(s.x) - player.x;
+      const dz = cellCenter(s.y) - player.z;
+      const d = Math.hypot(dx, dz);
+      if (d < vendorDist) {
+        vendorDist = d;
+        // Côté du cri : projection sur la droite de la caméra (yaw : caméra derrière Koffi).
+        vendorPan = d > 0.1 ? (dx * -Math.cos(tpc.yaw) + dz * Math.sin(tpc.yaw)) / d : 0;
+      }
     }
     return vendorDist;
   };
@@ -854,7 +880,7 @@ async function boot(): Promise<void> {
       audio.tempo = isRush(game.t) ? 124 : 112;
       const dense = obstacles.dense.some((d) => Math.hypot(pos.x - d.x, pos.z - d.z) < d.r + 4) ? 1 : 0.2 + evening(game.t) * 0.4;
       audio.update(frameDt, live, dense);
-      if (live) audio.vendorCall(frameDt, nearestVendor());
+      if (live) audio.vendorCall(frameDt, nearestVendor(), vendorPan);
       // Compteurs (appels de dessin, triangles) sur l'image entière, post-traitement compris.
       renderer.info.reset();
       post.render(lights.night);

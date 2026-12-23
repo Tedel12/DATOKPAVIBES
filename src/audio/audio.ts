@@ -1,6 +1,14 @@
-// Audio PROVISOIRE généré par le code (Web Audio) : musique festive, brouhaha, effets, cris de vendeurs.
-// À remplacer par de vrais fichiers (Opus/WebM + MP3) : musique libre, cris enregistrés en fon et en français.
-// Aucun son avant le premier geste : unlock() est appelé par le bouton « Jouer ».
+// Audio du jeu (Web Audio). Les vrais fichiers de public/audio/ (npm run audio, voir scripts/build-audio.mjs)
+// remplacent un par un les sons de synthèse : musique, brouhaha, effets, cris de vendeurs.
+// Tout ce qui manque reste généré par le code. Aucun son avant le premier geste : unlock() est appelé par « Jouer ».
+
+interface AudioManifest {
+  formats: string[];
+  music: string | null;
+  ambience: string | null;
+  sfx: Record<string, string>;
+  calls: string[];
+}
 
 type Sfx = 'pickup' | 'deliver' | 'horn' | 'splash' | 'basin' | 'combo' | 'phone' | 'bump' | 'fail' | 'crash' | 'click';
 
@@ -31,6 +39,10 @@ export class GameAudio {
   private callCooldown = 5;
   /** Tempo en BPM, accéléré dans la dernière minute. */
   tempo = 112;
+  /** Échantillons chargés (vrais sons) ; vides tant que rien n'est fourni. */
+  private samples: { music?: AudioBuffer; ambience?: AudioBuffer; sfx: Map<string, AudioBuffer>; calls: AudioBuffer[] } = { sfx: new Map(), calls: [] };
+  private musicSrc: AudioBufferSourceNode | null = null;
+  private synthAmb: GainNode | null = null;
   soundOn = true;
   musicOn = true;
 
@@ -63,6 +75,57 @@ export class GameAudio {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.startAmbience();
     this.nextStep = ctx.currentTime + 0.1;
+    void this.loadSamples();
+  }
+
+  /** Charge public/audio/manifest.json et les fichiers listés (Opus/WebM si lisible, sinon MP3). */
+  private async loadSamples(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const base = `${import.meta.env.BASE_URL}audio/`;
+    let man: AudioManifest;
+    try {
+      const r = await fetch(`${base}manifest.json`);
+      if (!r.ok) return;
+      man = (await r.json()) as AudioManifest;
+    } catch {
+      return;
+    }
+    const opus = man.formats.includes('webm') && new Audio().canPlayType('audio/webm; codecs=opus') !== '';
+    const ext = opus ? 'webm' : 'mp3';
+    const load = async (name: string): Promise<AudioBuffer | undefined> => {
+      try {
+        const r = await fetch(`${base}${name}.${ext}`);
+        return r.ok ? await ctx.decodeAudioData(await r.arrayBuffer()) : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    // Effets et cris d'abord (courts), musique et ambiance ensuite.
+    await Promise.all(
+      Object.entries(man.sfx).map(async ([k, f]) => {
+        const b = await load(f);
+        if (b) this.samples.sfx.set(k, b);
+      }),
+    );
+    for (const f of man.calls) {
+      const b = await load(f);
+      if (b) this.samples.calls.push(b);
+    }
+    if (man.ambience) {
+      const b = await load(man.ambience);
+      if (b) {
+        this.samples.ambience = b;
+        // Le brouhaha enregistré remplace le bruit filtré et les murmures.
+        if (this.synthAmb) this.synthAmb.gain.value = 0;
+        const src = ctx.createBufferSource();
+        src.buffer = b;
+        src.loop = true;
+        src.connect(this.amb);
+        src.start();
+      }
+    }
+    if (man.music) this.samples.music = await load(man.music);
   }
 
   setSound(on: boolean): void {
@@ -97,6 +160,7 @@ export class GameAudio {
     lfo.start();
     src.connect(this.ambFilter).connect(g).connect(this.amb);
     src.start();
+    this.synthAmb = g;
   }
 
   /** Murmures : petites bouffées de « voix » filtrées, au hasard. */
@@ -190,7 +254,21 @@ export class GameAudio {
   update(dt: number, playing: boolean, density: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    if (playing && this.musicOn) {
+    const music = this.samples.music;
+    if (music) {
+      // Vraie musique en boucle ; un peu plus rapide pendant le rush.
+      if (playing && this.musicOn && !this.musicSrc) {
+        this.musicSrc = ctx.createBufferSource();
+        this.musicSrc.buffer = music;
+        this.musicSrc.loop = true;
+        this.musicSrc.connect(this.music);
+        this.musicSrc.start();
+      } else if ((!playing || !this.musicOn) && this.musicSrc) {
+        this.musicSrc.stop();
+        this.musicSrc = null;
+      }
+      if (this.musicSrc) this.musicSrc.playbackRate.value = this.tempo > 115 ? 1.05 : 1;
+    } else if (playing && this.musicOn) {
       const stepDur = 60 / this.tempo / 4;
       while (this.nextStep < ctx.currentTime + 0.12) {
         this.playStep(this.nextStep, this.step++);
@@ -200,7 +278,7 @@ export class GameAudio {
     const target = playing && this.soundOn ? 0.5 + density * 0.6 : 0;
     this.amb.gain.value += (target - this.amb.gain.value) * Math.min(1, dt * 2);
     this.timer -= dt;
-    if (playing && this.soundOn && this.timer <= 0) {
+    if (playing && this.soundOn && this.timer <= 0 && !this.samples.ambience) {
       this.timer = 0.15 + Math.random() * (0.6 - density * 0.4);
       this.murmur();
     }
@@ -210,9 +288,17 @@ export class GameAudio {
    * Cri de vendeur (synthèse vocale française, provisoire), joué près des étals.
    * dist : distance à la vendeuse (m).
    */
-  vendorCall(dt: number, dist: number): void {
+  vendorCall(dt: number, dist: number, pan = 0): void {
     this.callCooldown -= dt;
-    if (!this.ctx || !this.soundOn || this.callCooldown > 0 || dist > 7 || !('speechSynthesis' in window)) return;
+    if (!this.ctx || !this.soundOn || this.callCooldown > 0 || dist > 7) return;
+    const calls = this.samples.calls;
+    if (calls.length) {
+      // Cri enregistré, spatialisé : plus fort de près et du bon côté.
+      this.callCooldown = 4 + Math.random() * 5;
+      this.playBuffer(calls[Math.floor(Math.random() * calls.length)], pan, Math.max(0.2, 1 - dist / 8));
+      return;
+    }
+    if (!('speechSynthesis' in window)) return;
     this.callCooldown = 7 + Math.random() * 7;
     const u = new SpeechSynthesisUtterance(CALLS[Math.floor(Math.random() * CALLS.length)]);
     u.lang = 'fr-FR';
@@ -223,9 +309,23 @@ export class GameAudio {
   }
 
   /** Effet sonore. pan : -1 gauche → 1 droite. vol : 0 → 1. */
+  private playBuffer(b: AudioBuffer, pan: number, vol: number): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(p).connect(g).connect(this.sfx);
+    src.start();
+  }
+
   play(name: Sfx, pan = 0, vol = 1): void {
     const ctx = this.ctx;
     if (!ctx || !this.soundOn) return;
+    const sample = this.samples.sfx.get(name);
+    if (sample) return this.playBuffer(sample, pan, vol);
     const t = ctx.currentTime + 0.01;
     const p = ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, pan));
