@@ -133,6 +133,7 @@ async function boot(): Promise<void> {
   const exchange = new Exchange(itemAtlas);
   scene.add(exchange.group);
   const handPos = new THREE.Vector3();
+  let kioskCool = 0;
   const koffiHand = (): THREE.Vector3 => {
     if (koffi.hand) return koffi.hand.getWorldPosition(handPos);
     return handPos.set(player.x, 1.1, player.z);
@@ -679,6 +680,7 @@ async function boot(): Promise<void> {
       __dd: {
         game: () => game,
         scene: () => scene,
+        city: () => city,
         /** Joue l'échange billet / article avec un point à 1,6 m devant Koffi. */
         exchange: (item: string) => {
           const v = new THREE.Vector3(player.x + Math.sin(player.heading) * 1.6, 1.2, player.z + Math.cos(player.heading) * 1.6);
@@ -877,6 +879,9 @@ async function boot(): Promise<void> {
       decor!.update(frameDt, lights.night, game.t >= 120);
       city!.update(frameDt, pos, lights.night);
       exchange.update(frameDt);
+      // Le tenancier d'un kiosque de dépôt-retrait interpelle Koffi quand il passe.
+      kioskCool -= frameDt;
+      if (kioskCool <= 0 && city!.kiosks.some((k) => Math.hypot(k.x - player.x, k.z - player.z) < 4) && audio.line('momo')) kioskCool = 25;
       traffic!.update(frameDt, pos, lights.night);
       lights.setTime(evening(game.t), sky, renderer);
       dust.update(performance.now() / 1000, pos, lights.sun.color, lights.night);

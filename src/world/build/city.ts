@@ -10,6 +10,7 @@ import type { Piece } from '../kit';
 import { haloMesh, radialTexture } from './decor';
 import { addGroundDetail, type BeninTextures } from './benin';
 import { buildHouses } from './houses';
+import { buildStreet } from './street';
 
 const VISIBLE = 85;
 const TALL_TYPES = ['building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c'];
@@ -102,6 +103,8 @@ function groundMesh(data: { pos: number[]; uv: number[] }, mat: THREE.Material):
 
 export interface CityView {
   group: THREE.Group;
+  /** Kiosques de dépôt-retrait au bord des rues. */
+  kiosks: THREE.Vector3[];
   update(dt: number, koffi: THREE.Vector3, night: number): void;
   dispose(): void;
 }
@@ -245,6 +248,10 @@ export function buildCity(m: Market, kit: Map<string, Piece>, benin: BeninTextur
   const houses = buildHouses(streetHouses, m.fillers, m.seed, benin, windowNight);
   group.add(houses.group);
   own.push(houses);
+  // Bord des rues : kiosques, kpayo, vulcanisateurs, conteneurs (street.ts).
+  const street = buildStreet(m);
+  group.add(street.group);
+  own.push(street);
 
   // ---------- Portes des clientes ----------
   const doorParts: THREE.BufferGeometry[] = [];
@@ -339,6 +346,7 @@ export function buildCity(m: Market, kit: Map<string, Piece>, benin: BeninTextur
 
   return {
     group,
+    kiosks: street.kiosks,
     update(dt, k, night) {
       cullTimer -= dt;
       if (cullTimer <= 0) {
