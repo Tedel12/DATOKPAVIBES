@@ -31,6 +31,8 @@ Source : https://github.com/MuriellekPINSO/Benin3D (Murielle K. Pinso). Le dép�
 | `textures/ia/tole.jpg`, `dalle.jpg`, `portail.jpg` (portails des concessions ; enduit, sol, tuiles non utilisés) | Détails gris moyen | Idem |
 | `textures/ph/sol.jpg`, `bitume.jpg`, `enduit.jpg`, `trottoir.jpg` (+ reliefs `-n`) | Scans playground_sand, asphalt_02, white_stucco_02, pavés | Poly Haven, CC0 1.0 |
 | `textures/dantokpa-facade.jpg` | Façade du grand bâtiment du marché (côté nord, `public/assets/benin/dantokpa.webp`) | « Marché Dantokpa (vue arrière) », jbdodane, https://commons.wikimedia.org/wiki/File:March%C3%A9_Dantokpa_(vue_arri%C3%A8re).jpg, **CC BY 2.0** (attribution obligatoire : écran Crédits et CREDITS.md) |
+| `personnages/maman.glb`, `vendeuse.glb` | Femmes animées (idle, marche, salut, parle…), ~13 500 triangles, ~0,8 Mo ; clientes devant leur porte (`public/models/benin/`, chargées après le départ) | Modèles générés par l'autrice avec Tripo, à partir d'une description (pas de photo) |
+| `personnages/accessoires/bassine-oranges.glb`, `bassine-tomates.glb` | Bassines de fruits sur la tête des porteuses | Idem (Tripo, texte) |
 | `audio/voix/01.m4a` à `21.m4a` | Phrases de vendeuses (voix de l'autrice) ; 01-05, 03, 10-12, 14, 19-21 utilisées | Enregistrées par l'autrice |
 
 Exclus volontairement : musiques du dépôt (`agolo.mp3`, œuvre protégée ; `radio.mp3`, origine inconnue), logos de marques réelles, données Google.

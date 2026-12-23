@@ -12,7 +12,10 @@ export interface InputState {
   noThanks: boolean;
 }
 
-type KeyAction = 'moto' | 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks' | 'accept' | 'refuse' | 'talk' | 'choice1' | 'choice2' | 'choice3' | 'choice4';
+/** Allure de marche (fraction de la vitesse de course) : 5 m/s × 0,36 ≈ 1,8 m/s. */
+const WALK = 0.36;
+
+type KeyAction = 'moto' | 'bike' | 'debug' | 'reseed' | 'pause' | 'sprint' | 'noThanks' | 'accept' | 'refuse' | 'talk' | 'choice1' | 'choice2' | 'choice3' | 'choice4';
 
 export class Input {
   readonly state: InputState = { move: { x: 0, y: 0 }, camDelta: 0, sinceCam: 99, sprint: false, noThanks: false };
@@ -36,7 +39,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks', KeyY: 'accept', KeyN: 'refuse', KeyT: 'talk', KeyM: 'moto', Digit1: 'choice1', Digit2: 'choice2', Digit3: 'choice3', Digit4: 'choice4', Numpad1: 'choice1', Numpad2: 'choice2', Numpad3: 'choice3', Numpad4: 'choice4' };
+      const map: Record<string, KeyAction> = { KeyF: 'debug', KeyR: 'reseed', Escape: 'pause', Space: 'sprint', KeyE: 'noThanks', KeyY: 'accept', KeyN: 'refuse', KeyT: 'talk', KeyM: 'moto', KeyV: 'bike', Digit1: 'choice1', Digit2: 'choice2', Digit3: 'choice3', Digit4: 'choice4', Numpad1: 'choice1', Numpad2: 'choice2', Numpad3: 'choice3', Numpad4: 'choice4' };
       const a = map[e.code];
       if (a) {
         e.preventDefault();
@@ -113,15 +116,18 @@ export class Input {
     if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
     if (x || y) {
-      const l = Math.hypot(x, y);
+      // Maj enfoncée : Koffi marche au lieu de trottiner.
+      const l = Math.hypot(x, y) / (k.has('ShiftLeft') || k.has('ShiftRight') ? WALK : 1);
       x /= l;
       y /= l;
     } else {
-      // Zone morte du joystick.
+      // Zone morte du joystick ; à mi-course Koffi marche, poussé au bord il court.
       const l = Math.hypot(this.joyVec.x, this.joyVec.y);
       if (l > 0.12) {
-        x = this.joyVec.x;
-        y = this.joyVec.y;
+        const m = Math.min(1, l);
+        const f = m < 0.6 ? (WALK * m) / 0.6 : WALK + ((m - 0.6) / 0.4) * (1 - WALK);
+        x = (this.joyVec.x / l) * f;
+        y = (this.joyVec.y / l) * f;
       }
     }
     this.state.move.x = x;

@@ -832,6 +832,8 @@ export function createNpc(base: CharacterBase, bank: AnimationBank, look: Look, 
 /** Porteuse : passante qui marche lentement avec une bassine sur la tête. */
 export interface PorteuseView extends NpcView {
   setDropped(on: boolean): void;
+  /** Remplace la bassine dessinée en code par un modèle (bassine de fruits de Benin3D, fond à y = 0). */
+  setBasin(model: THREE.Object3D): void;
 }
 
 export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: Look): PorteuseView {
@@ -842,10 +844,12 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
   const H = holder.userData.height as number;
   const basin = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide });
+  const content = new THREE.Group();
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.14, 18, 1, true), metal);
   const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18).rotateX(-Math.PI / 2), metal);
   bottom.position.y = -0.07;
-  basin.add(bowl, bottom);
+  content.add(bowl, bottom);
+  basin.add(content);
   const fruitColors = ['#f76707', '#fd7e14', '#e03131'];
   const fruitGeo = new THREE.IcosahedronGeometry(0.075, 1);
   for (let k = 0; k < 11; k++) {
@@ -853,7 +857,7 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
     const a = (k / 7) * Math.PI * 2;
     const r = k < 7 ? 0.17 : 0.06;
     f.position.set(Math.cos(a) * r, k < 7 ? 0.04 : 0.12, Math.sin(a) * r);
-    basin.add(f);
+    content.add(f);
   }
   // Tortillon de tissu entre la tête et la bassine.
   const pad = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: wrapTexture(look.top), roughness: 0.9 }));
@@ -871,6 +875,14 @@ export function createPorteuse(base: CharacterBase, bank: AnimationBank, look: L
     setDropped(on) {
       basin.visible = !on;
       fallen.visible = on;
+    },
+    setBasin(m) {
+      content.clear();
+      const top = m.clone();
+      top.position.y = -0.08;
+      content.add(top);
+      fallen.clear();
+      fallen.add(m.clone());
     },
   };
 }

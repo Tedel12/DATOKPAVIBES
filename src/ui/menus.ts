@@ -170,9 +170,9 @@ export function showSettings(parent: HTMLElement, save: SaveData, changed: () =>
 }
 
 const TUTORIAL = [
-  { icon: 'pied', title: 'Bouger', text: 'Pouce gauche (ou ZQSD / flèches) pour courir. Glisse à droite pour tourner la caméra. Sprint : bouton éclair ou Espace.' },
+  { icon: 'pied', title: 'Bouger', text: 'Pouce gauche (ou ZQSD / flèches) : à mi-course Koffi marche, au bord il court (Maj enfoncée pour marcher au clavier). Glisse à droite pour tourner la caméra. Sprint : bouton éclair ou Espace.' },
   { icon: 'sacmain', title: 'Ramasser', text: "Arrête-toi devant un étal marqué d'une pastille : Koffi paie et met l'article dans son sac." },
-  { icon: 'house', title: 'Livrer', text: 'Suis le chemin lumineux jusqu’à la porte de la cliente, en ville. Elle te rembourse et te donne un pourboire.' },
+  { icon: 'house', title: 'Livrer', text: 'Suis le chemin lumineux jusqu’à la porte de la cliente, en ville (vélo gratuit : V). Elle te rembourse et te donne un pourboire.' },
   { icon: 'zem', title: 'Éviter', text: 'Les pastilles rouges annoncent les zems. Évite les flaques, laisse passer les porteuses, dis « Non merci ! » aux vendeuses (E).' },
 ];
 

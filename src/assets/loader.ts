@@ -30,6 +30,17 @@ export function loadModel(name: string): Promise<GLTF> {
   return p;
 }
 
+/** Personnages et accessoires Tripo de Benin3D (scripts/benin3d.mjs : public/models/benin/). */
+export function loadBeninModel(name: string): Promise<GLTF> {
+  const key = `benin/${name}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = gltfLoader.loadAsync(`${base}models/benin/${name}.glb`);
+    cache.set(key, p);
+  }
+  return p;
+}
+
 export async function loadTexture(name: string, quality: Quality, srgb = true): Promise<THREE.Texture> {
   const dir = quality === 'low' ? 'tex/low/' : 'tex/';
   const t = await texLoader.loadAsync(`${base}assets/${dir}${name}.webp`);

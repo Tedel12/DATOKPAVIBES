@@ -2,6 +2,7 @@
 // sur la commande suivie : orange tant qu'il manque des articles, verte quand Koffi peut livrer.
 import * as THREE from 'three';
 import { createNpc, randomLook, type AnimationBank, type CharacterBase, type NpcView } from '../../assets/characters';
+import { createTripoNpc, type TripoCast } from '../../assets/tripo';
 import { mulberry32 } from '../../core/rng';
 import { doorPoint, type Order } from '../../game/orders';
 import type { Market } from '../generator';
@@ -15,6 +16,8 @@ export interface DoorsView {
   update(dt: number, orders: Order[], tracked: number | null, koffi: THREE.Vector3): void;
   /** Remise du sac : k de 0 à 1 (le sac passe de Koffi à la cliente), -1 pour cacher. */
   handoff(k: number, koffi: THREE.Vector3, orderId: number): void;
+  /** Remplace les clientes Rocketbox par les personnages de Benin3D (maman, vendeuse) une fois chargés. */
+  useTripo(cast: TripoCast): void;
   dispose(): void;
 }
 
@@ -148,6 +151,17 @@ export function buildDoors(m: Market, bases: CharacterBase[], bank: AnimationBan
       bag.position.set(fx + (tx - fx) * e, 0.95 + Math.sin(e * Math.PI) * 0.35 + (k > 0.7 ? 0.05 : 0), fz + (tz - fz) * e);
       bag.rotation.y = Math.atan2(cp.x - koffi.x, cp.z - koffi.z);
       c.npc.object.rotation.y = Math.atan2(koffi.x - cp.x, koffi.z - cp.z);
+    },
+    useTripo(cast) {
+      if (!cast.people.length) return;
+      clients.forEach((c, k) => {
+        const npc = createTripoNpc(cast.people[k % cast.people.length], 1.6 + rng.next() * 0.1, rng.next() * 5);
+        npc.object.visible = c.npc.object.visible;
+        npc.object.position.copy(c.npc.object.position);
+        group.remove(c.npc.object);
+        group.add(npc.object);
+        c.npc = npc;
+      });
     },
     dispose() {
       beamGeo.dispose();

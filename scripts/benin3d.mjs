@@ -54,3 +54,22 @@ for (const [src, name] of TEX) {
   await write(sharp(path.join(SRC, src)).resize(hi / 2, hi / 2).webp({ quality: 78 }), path.join(OUT, `low/${name}.webp`));
 }
 console.log(`Benin3D : ${TEX.length + 2} textures, ${(bytes / 1024).toFixed(0)} Ko (deux tailles comprises)`);
+
+// Personnages animés et bassines (modèles Tripo de Benin3D, déjà allégés : meshopt, textures WebP).
+// Chargés par le jeu après le départ (src/assets/tripo.ts), hors du premier chargement.
+const PSRC = path.resolve('assets-src/benin3d/personnages');
+const POUT = path.resolve('public/models/benin');
+fs.rmSync(POUT, { recursive: true, force: true });
+fs.mkdirSync(POUT, { recursive: true });
+let pbytes = 0;
+for (const [src, name] of [
+  ['maman.glb', 'maman'],
+  ['vendeuse.glb', 'vendeuse'],
+  ['accessoires/bassine-oranges.glb', 'bassine-oranges'],
+  ['accessoires/bassine-tomates.glb', 'bassine-tomates'],
+]) {
+  if (!fs.existsSync(path.join(PSRC, src))) continue;
+  fs.copyFileSync(path.join(PSRC, src), path.join(POUT, `${name}.glb`));
+  pbytes += fs.statSync(path.join(POUT, `${name}.glb`)).size;
+}
+console.log(`Benin3D : personnages et bassines ${(pbytes / 1024).toFixed(0)} Ko (chargés après le départ)`);

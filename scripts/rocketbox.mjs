@@ -24,7 +24,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 // Distribution : Koffi, 6 hommes, 1 policier, 7 femmes (clientes, vendeuses, passantes).
 const CAST = [
-  { id: 'koffi', src: 'Professions/Sports_Male_03', sex: 'm', tex: 2048 },
+  { id: 'koffi', src: 'Professions/Sports_Male_03', sex: 'm', tex: 2048, erase: true },
   { id: 'm1', src: 'Adults/Male_Adult_04', sex: 'm' },
   { id: 'm2', src: 'Adults/Male_Adult_12', sex: 'm' },
   { id: 'm3', src: 'Adults/Male_Adult_17', sex: 'm' },
@@ -101,6 +101,60 @@ function readTga(file) {
   return { data: Buffer.from(t.data.buffer, t.data.byteOffset, t.data.byteLength), width: t.width, height: t.height };
 }
 
+// Inscriptions du maillot de Koffi (« ROCKETBOX » et « 10 » dans le dos, « 10 » sur le short,
+// petits « ROCKETBOX » sur le côté) : recouvertes par le tissu noir voisin.
+// Coordonnées en 1/1024 de l'image retournée (haut en premier, comme dans l'atlas) :
+// [x0, y0, x1, y1] zone à nettoyer, [sx, sy, w, h] carreau de tissu propre recopié,
+// fill : zone entièrement recouverte (sinon seulement les lettres, plus claires que le tissu).
+const JERSEY_TEXT = [
+  [[440, 604, 596, 810], [395, 700, 45, 100], true],
+  [[155, 826, 198, 878], [60, 826, 50, 52]],
+  [[283, 530, 301, 610], [305, 530, 17, 80]],
+  [[808, 820, 872, 840], [808, 842, 64, 14]],
+];
+function eraseJersey(img) {
+  const { width: W, height: H, data: d } = img;
+  const k = W / 1024;
+  // Ligne de l'image retournée -> ligne des données TGA (bas en haut).
+  const at = (x, y) => ((H - 1 - y) * W + x) * 4;
+  const lum = (j) => 0.3 * d[j] + 0.59 * d[j + 1] + 0.11 * d[j + 2];
+  for (const [[x0, y0, x1, y1], [sx, sy, sw, sh], fill] of JERSEY_TEXT) {
+    const X0 = Math.round(x0 * k), Y0 = Math.round(y0 * k), X1 = Math.round(x1 * k), Y1 = Math.round(y1 * k);
+    const SX = Math.round(sx * k), SY = Math.round(sy * k), SW = Math.round(sw * k), SH = Math.round(sh * k);
+    // Luminosité du tissu propre (médiane du carreau).
+    const ls = [];
+    for (let y = SY; y < SY + SH; y++) for (let x = SX; x < SX + SW; x++) ls.push(lum(at(x, y)));
+    ls.sort((a, b) => a - b);
+    const base = ls[ls.length >> 1];
+    // Masque des lettres (plus claires que le tissu), élargi de 2 px pour les bords adoucis.
+    const w = X1 - X0, h = Y1 - Y0;
+    const m = new Float32Array(w * h);
+    // En plein : fondu de 4 px sur les bords de la zone.
+    const edge = (x, y) => Math.min(1, Math.min(x, y, w - 1 - x, h - 1 - y) / (4 * k));
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) m[y * w + x] = fill ? edge(x, y) : Math.min(1, Math.max(0, (lum(at(X0 + x, Y0 + y)) - base - 10) / 40));
+    const md = new Float32Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let v = fill ? m[y * w + x] : 0;
+        if (!fill) for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx >= 0 && yy >= 0 && xx < w && yy < h) v = Math.max(v, m[yy * w + xx]);
+          }
+        md[y * w + x] = v;
+      }
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const a = md[y * w + x];
+        if (!a) continue;
+        const j = at(X0 + x, Y0 + y);
+        const t = at(SX + ((x % SW) + SW) % SW, SY + (y % SH));
+        for (let c = 0; c < 3; c++) d[j + c] = Math.round(d[j + c] * (1 - a) + d[t + c] * a);
+      }
+  }
+}
+
 /** Assombrit la peau : pixels de teinte chair (rose-orangé, assez clairs), ramenés vers un brun foncé. */
 function darkenSkin(img) {
   const d = img.data;
@@ -164,6 +218,7 @@ async function convertAvatar(c) {
     if (!f) continue;
     const img = readTga(path.join(texDir, f));
     if (c.darken && key !== 'opacity') darkenSkin(img);
+    if (c.erase && key === 'body') eraseJersey(img);
     images[key] = img;
   }
   // Vérification de l'orientation des textures : couleur moyenne du torse (devant, hauteur de poitrine).

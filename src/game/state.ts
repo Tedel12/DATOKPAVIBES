@@ -66,6 +66,8 @@ export type GameEvents = {
   handStart: Order;
   /** Moto louée pour la tournée (true) ou rendue (false). */
   ride: boolean;
+  /** Vélo pris pour la tournée (true) ou rendu (false). */
+  bike: boolean;
 };
 
 /** Durée de la remise de la commande à la cliente (s). */
@@ -76,6 +78,8 @@ export const LEG_SLACK = 1.3;
 export const MOTO_PRICE = 500;
 /** Vitesse en moto par rapport à la marche. */
 export const MOTO_SPEED = 1.8;
+/** Vélo prêté gratuitement pendant les livraisons : vitesse par rapport à la marche. */
+export const BIKE_SPEED = 1.4;
 
 export interface GameResult {
   delivered: number;
@@ -100,6 +104,8 @@ export class Game {
   handing = 0;
   /** Moto louée pour la tournée. */
   riding = false;
+  /** Vélo pris pour la tournée (gratuit, seulement pendant les livraisons). */
+  biking = false;
   offerLeft = 0;
   combo = 1;
   bestCombo = 1;
@@ -312,6 +318,10 @@ export class Game {
       this.riding = false;
       this.events.emit('ride', false);
     }
+    if (this.biking) {
+      this.biking = false;
+      this.events.emit('bike', false);
+    }
     this.phase = 'collect';
     this.wasReady = false;
     this.spawnIn = 5;
@@ -358,8 +368,17 @@ export class Game {
   rentMoto(): boolean {
     if (this.phase !== 'deliver' || this.riding || this.cash < MOTO_PRICE) return false;
     this.cash -= MOTO_PRICE;
+    this.biking = false;
     this.riding = true;
     this.events.emit('ride', true);
+    return true;
+  }
+
+  /** Pendant une tournée de livraison, Koffi peut prendre son vélo, sans payer. */
+  takeBike(): boolean {
+    if (this.phase !== 'deliver' || this.riding || this.biking) return false;
+    this.biking = true;
+    this.events.emit('bike', true);
     return true;
   }
 

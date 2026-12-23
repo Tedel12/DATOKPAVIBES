@@ -18,7 +18,7 @@ import { buildBedroom } from './world/build/bedroom';
 import { buildMintKit } from './world/build/mint';
 import { buildPeople, type PeopleView } from './world/build/people';
 import { createPlayer, resolveCircle, stepPlayer, type PlayerState } from './entities/player';
-import { Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED, PHONE_TIME } from './game/state';
+import { BIKE_SPEED, Game, HAND_TIME, MOTO_PRICE, MOTO_SPEED, PHONE_TIME } from './game/state';
 import { evening, formatClock, GAME_LENGTH, isRush } from './game/clock';
 import { audio } from './audio/audio';
 import { buildDecor, type DecorView } from './world/build/decor';
@@ -33,7 +33,7 @@ import { doorPoint } from './game/orders';
 import { computeTip } from './game/scoring';
 import { pickupPoint } from './game/orders';
 import { generateMarket, type Market } from './world/generator';
-import { cellCenter, DIRS, GRID, idx, toCell } from './world/grid';
+import { cellCenter, DIRS, GRID, idx, inMarket, toCell } from './world/grid';
 import { findPath } from './world/pathfinding';
 import { ITEM_BY_ID } from './world/catalog';
 import { kenneyPieces } from './world/kit';
@@ -46,6 +46,7 @@ import { Sky } from './render/sky';
 import { Markers, makeItemAtlas } from './render/markers';
 import { Exchange } from './render/exchange';
 import { Rain } from './render/rain';
+import { loadTripoCast, type TripoCast } from './assets/tripo';
 import { makeShowers, rainAt, type Shower } from './game/weather';
 import { PathLine } from './render/pathline';
 import { Confetti } from './render/particles';
@@ -191,6 +192,22 @@ async function boot(): Promise<void> {
   let city: CityView | null = null;
   let traffic: TrafficView | null = null;
   let doors: DoorsView | null = null;
+  // Personnages Benin3D (clientes, bassines) : chargés une fois, après le premier départ, hors qualité basse.
+  let tripo: TripoCast | null = null;
+  let tripoLoading = false;
+  const applyTripo = (): void => {
+    if (tripo) {
+      doors?.useTripo(tripo);
+      hazards?.setBasins(tripo.basins);
+      return;
+    }
+    if (tripoLoading || q.level === 'low') return;
+    tripoLoading = true;
+    void loadTripoCast().then((c) => {
+      tripo = c;
+      applyTripo();
+    });
+  };
   let obstacles: Obstacles;
   let crowd: Crowd;
   let game: Game;
@@ -297,6 +314,7 @@ async function boot(): Promise<void> {
     obstacles = new Obstacles(market, vehicle === 'moto', q.rich ? 14 : 7);
     hazards = buildHazards(obstacles, peopleBases, bank, seed);
     scene.add(hazards.group);
+    applyTripo();
     traffic = buildTraffic(obstacles.traffic, policeBase, bank, q.rich ? 3 : 1);
     scene.add(traffic.group);
     bindObstacleEvents();
@@ -394,6 +412,11 @@ async function boot(): Promise<void> {
       koffi.setVehicle(on ? 'moto' : baseVehicle);
       audio.play(on ? 'combo' : 'pickup', 0, 0.6);
       hud.toast(on ? `Moto louée (${MOTO_PRICE} F) : fonce chez la cliente !` : 'Tournée finie : tu rends la moto', 'small');
+    });
+    game.events.on('bike', (on) => {
+      koffi.setVehicle(on ? 'velo' : baseVehicle);
+      audio.play('pickup', 0, 0.6);
+      hud.toast(on ? 'Koffi prend son vélo pour la tournée' : 'Tournée finie : Koffi range son vélo', 'small');
     });
     game.events.on('deliver', ({ order, tip, fast, combo, refund }) => {
       vibrate([40, 40, 90]);
@@ -630,6 +653,17 @@ async function boot(): Promise<void> {
     }
     game.rentMoto();
   };
+  const takeBike = (): void => {
+    if (game.phase !== 'deliver') {
+      hud.toast('Le vélo, c’est pour les livraisons', 'small');
+      return;
+    }
+    if (baseVehicle === 'pied') game.takeBike();
+  };
+  hud.bikeBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (running && !paused) takeBike();
+  });
   hud.giveBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (running && !paused) game.handOver();
@@ -660,6 +694,7 @@ async function boot(): Promise<void> {
       else noThanks();
     }
     if (a === 'moto' && running && !paused) rentMoto();
+    if (a === 'bike' && running && !paused) takeBike();
     if (a === 'talk' && running && !paused) talk.open(player.x, player.z);
     if (a.startsWith('choice')) dialog.pick(Number(a.slice(6)) - 1);
     if (a === 'accept' && running) game.acceptOffer();
@@ -705,6 +740,7 @@ async function boot(): Promise<void> {
         },
         player: () => player,
         market: () => market,
+        obstacles: () => obstacles,
         doorPoint,
         /** Saute l'intro (tests sans GPU, trop lents pour la jouer). */
         skipIntro: () => {
@@ -782,6 +818,8 @@ async function boot(): Promise<void> {
     if (game.offer) return `${iconSvg('phone', 20)}<span>Le téléphone sonne ! Accepte (Y) ou refuse (N)</span>`;
     if (!game.orders.length) return `${iconSvg('phone', 20)}<span>Attends l'appel d'une cliente…</span>`;
     if (game.allReady) return `${iconSvg('check', 20)}<span>Tout est prêt : <b>sors du marché</b> pour livrer ${game.orders.length} commande${game.orders.length > 1 ? 's' : ''}</span>`;
+    if (!inMarket(toCell(player.x), toCell(player.z)))
+      return `${iconSvg('shop', 20)}<span>Va au <b>marché</b> : suis le chemin sur la carte</span>`;
     const need = [...game.neededItems()];
     return `${iconSvg('shop', 20)}<span>Achète :</span>${need.map((i) => iconSvg(i, 22)).join('')}<small>pas de chrono au marché</small>`;
   };
@@ -793,7 +831,7 @@ async function boot(): Promise<void> {
     routeLen = 0;
     if (target) {
       const from = idx(Math.max(0, Math.min(GRID - 1, toCell(player.x))), Math.max(0, Math.min(GRID - 1, toCell(player.z))));
-      const path = findPath(market.cells, market.lane, from, target.cell, { noRuelles: game.opts.noRuelles || game.riding });
+      const path = findPath(market.cells, market.lane, from, target.cell, { noRuelles: game.opts.noRuelles || game.riding || game.biking });
       if (path) {
         routePts = [{ x: player.x, z: player.z }, ...path.cells.slice(1).map((c) => ({ x: cellCenter(c % GRID), z: cellCenter(Math.floor(c / GRID)) }))];
         routeLen = path.length;
@@ -820,7 +858,7 @@ async function boot(): Promise<void> {
       if (sprintLeft > 0) sprintLeft -= dt;
       if (sprintCool > 0) sprintCool -= dt;
       // En moto louée, la vitesse remplace celle du véhicule de départ.
-      const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.riding ? MOTO_SPEED : game.opts.speed / 5) * game.speedBoost;
+      const mul = (sprintLeft > 0 ? 1.5 : 1) * (game.riding ? MOTO_SPEED : game.biking ? Math.max(BIKE_SPEED, game.opts.speed / 5) : game.opts.speed / 5) * game.speedBoost;
       if (wayShown > 0) wayShown -= dt;
       const fx = obstacles.update(dt, game.t, player, game.neededItems());
       // Pendant la remise du sac, Koffi s'arrête face à la cliente.
@@ -925,7 +963,8 @@ async function boot(): Promise<void> {
       {
         const o = game.orders[0];
         const far = game.phase === 'deliver' && o ? Math.hypot(doorPoint(market, o.door).x - player.x, doorPoint(market, o.door).z - player.z) > 45 : false;
-        hud.showDelivery(live && game.atDoor, live && far && !game.riding && game.handing <= 0 && baseVehicle !== 'moto');
+        const free = live && game.phase === 'deliver' && !game.riding && game.handing <= 0 && !game.atDoor;
+        hud.showDelivery(live && game.atDoor, free && far && baseVehicle !== 'moto', free && !game.biking && baseVehicle === 'pied');
       }
       hud.setObjective(objective());
       if (game.offer) phone.update(game.offerLeft / PHONE_TIME);
@@ -948,7 +987,15 @@ async function boot(): Promise<void> {
       for (const c of obstacles.traffic.cars) movers.push({ x: c.x, z: c.z, kind: 'car' });
       const tracked = game.trackedOrder();
       const gt = guideTargetCache;
-      const ex = game.phase === 'deliver' && tracked ? doorPoint(market, tracked.door) : gt?.kind === 'exit' ? { x: cellCenter(gt.cell % GRID), z: cellCenter(Math.floor(gt.cell / GRID)) } : null;
+      // En ville avec des achats à faire : itinéraire jusqu'au marché, entrée marquée (sinon on se perd).
+      const toMarket = game.phase === 'collect' && gt?.kind === 'stall' && !inMarket(toCell(player.x), toCell(player.z));
+      const entry = toMarket ? (routePts.find((p) => inMarket(toCell(p.x), toCell(p.z))) ?? null) : null;
+      const ex =
+        game.phase === 'deliver' && tracked
+          ? doorPoint(market, tracked.door)
+          : gt?.kind === 'exit'
+            ? { x: cellCenter(gt.cell % GRID), z: cellCenter(Math.floor(gt.cell / GRID)) }
+            : entry;
       minimap.draw(
         player.x,
         player.z,
@@ -957,7 +1004,7 @@ async function boot(): Promise<void> {
         mapTargets,
         ex,
         movers,
-        game.phase === 'deliver' || guideTargetCache?.kind === 'exit' ? routePts : [],
+        game.phase === 'deliver' || guideTargetCache?.kind === 'exit' || toMarket ? routePts : [],
       );
       const slow = fps.tick(frameDt);
       if (live && autoQuality) {

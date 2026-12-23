@@ -30,6 +30,8 @@ export interface HazardsView {
   update(dt: number, koffi: THREE.Vector3, night: number): void;
   /** Positions monde des têtes des vendeuses insistantes (pour les bulles). */
   vendeuseHeads(): THREE.Vector3[];
+  /** Bassines de fruits de Benin3D sur la tête des porteuses, une fois chargées. */
+  setBasins(models: THREE.Object3D[]): void;
   dispose(): void;
 }
 
@@ -191,6 +193,9 @@ export function buildHazards(o: Obstacles, bases: CharacterBase[], bank: Animati
     },
     vendeuseHeads() {
       return o.vendeuses.list.map((v) => new THREE.Vector3(v.x, 2.2, v.z));
+    },
+    setBasins(models) {
+      if (models.length) porteuses.forEach((p, i) => p.setBasin(models[i % models.length]));
     },
     dispose() {
       for (const d of own) d.dispose();

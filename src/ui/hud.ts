@@ -14,6 +14,7 @@ export class Hud {
   readonly talkBtn: HTMLButtonElement;
   readonly giveBtn: HTMLButtonElement;
   readonly motoBtn: HTMLButtonElement;
+  readonly bikeBtn: HTMLButtonElement;
   private objective: HTMLDivElement;
   private objectiveKey = '';
   private bubble: HTMLDivElement;
@@ -39,6 +40,7 @@ export class Hud {
         <button class="btn-round small menu" aria-label="Menu">${iconSvg('menu', 26)}</button>
         <button class="btn-round take" aria-label="Prendre"></button>
         <button class="btn-round give" aria-label="Remettre la commande">${iconSvg('gift', 28)}<span>Remettre<br>(E)</span></button>
+        <button class="btn-round bike" aria-label="Prendre le vélo">${iconSvg('velo', 28)}<span>Vélo<br>(V)</span></button>
         <button class="btn-round moto" aria-label="Louer une moto">${iconSvg('zem', 28)}<span>Moto 500 F<br>(M)</span></button>
         <button class="btn-round talk" aria-label="Parler">${iconSvg('talk', 26)}<span>Parler</span></button>
         <button class="btn-round nothanks" aria-label="Non merci">${iconSvg('hand', 24)}<span>Non merci !</span></button>
@@ -59,6 +61,7 @@ export class Hud {
     this.talkBtn = q('.talk');
     this.giveBtn = q('.give');
     this.motoBtn = q('.moto');
+    this.bikeBtn = q('.bike');
     this.objective = q('.objective');
     this.bubble = q('.bubble');
     this.sprintCool = q('.sprint .cool');
@@ -73,10 +76,11 @@ export class Hud {
   }
 
   /** Bouton « Parler » visible quand quelqu'un est assez près. */
-  /** Boutons de livraison : remettre la commande (devant la cliente), louer une moto (cliente lointaine). */
-  showDelivery(give: boolean, moto: boolean): void {
+  /** Boutons de livraison : remettre la commande (devant la cliente), louer une moto (cliente lointaine), prendre le vélo. */
+  showDelivery(give: boolean, moto: boolean, bike = false): void {
     this.giveBtn.style.display = give ? 'grid' : 'none';
     this.motoBtn.style.display = moto ? 'grid' : 'none';
+    this.bikeBtn.style.display = bike ? 'grid' : 'none';
   }
 
   /** Bouton « Parler » avec le nom de la personne visée (T au clavier). */
